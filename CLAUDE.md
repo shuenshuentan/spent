@@ -9,4 +9,4 @@
 - Saved data must survive every update: keep the `spent-v1` key and the shapes in `fresh()`. `read()` checks everything that comes in. The category with id `other` always exists.
 - Any new colour needs an ink that reads on it at 4.5 to 1 in both light and dark.
 - Bump `VERSION` in both `sw.js` and `app.js` on every change, and run `node tools/test.mjs` and `python3 tools/smoke.py` before shipping.
-- The logo is four blocks (`icons/icon.svg`), with no gaps between them.
+- The logo is four blocks with no gaps, and a round-ended $ whose colours swap where it crosses them. `tools/icon.py` draws it.
