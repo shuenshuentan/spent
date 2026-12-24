@@ -21,7 +21,7 @@ h1:focus{outline:none}
 .ic svg,.back svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .big{font-weight:600;letter-spacing:-.045em;line-height:1.04;white-space:nowrap}
 
-.head{padding:12px 20px 10px;flex:none}
+.head{padding:27px 20px 10px;flex:none}
 .top{display:flex;align-items:center;min-height:48px;margin-right:-12px}
 .top h1{flex:1;font-size:20px;line-height:26px}
 .sumline{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
