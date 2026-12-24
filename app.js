@@ -1,6 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
+import * as sync from './sync.js';
 
-const VERSION = 5;
+const VERSION = 6;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -14,7 +15,9 @@ const thisMonth = () => monthOf(today());
 let S = fresh(), broken = false;
 const load = () => { const raw = get(KEY); if (!raw) return; const s = read(raw); if (s) S = s; else { put(KEY + '-unreadable', raw); broken = true; } };
 load();
-const keep = () => { if (!put(KEY, JSON.stringify(S))) say('This phone wouldn’t save that. Its storage may be full or blocked.'); };
+if (broken || !get(KEY)) sync.forget();
+const store = () => { if (!put(KEY, JSON.stringify(S))) say('This phone wouldn’t save that. Its storage may be full or blocked.'); };
+const keep = () => { store(); syncSoon(); };
 const cat = (id) => S.cats.find((c) => c.id === id) || S.cats.find((c) => c.id === 'other');
 const k = (c) => 'k' + c.colour;
 
@@ -127,9 +130,20 @@ ${t ? '<p class="tip">Tap one to change anything about it.</p>' : ''}${it.map((i
 <label class="line"><span>Cash you have now</span><input data-f="cash" inputmode="decimal" autocomplete="off" placeholder="None" value="${cash === null ? '' : signed(cash, exact)}" enterkeyhint="done"></label><p>Goes down with each purchase you add from now on. When money comes in, type the new total.</p>
 <label class="line"><span>Monthly limit</span><input data-f="limit" inputmode="decimal" autocomplete="off" placeholder="None" value="${S.limit ? exact(S.limit) : ''}" enterkeyhint="done"></label><p>Shows how much you have left. Leave it empty for no limit.</p>
 <h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}
-<h2>Your data</h2><p>Everything stays on this phone and nowhere else. If you lose the phone or clear Safari’s website data, it’s gone, so save a copy now and then.</p>
+<h2>Your data</h2><button type="button" class="line" data-a="sync"><span class="under">Sync iPhone and iPad</span><span>${sync.link() ? 'On' : 'Off'}</span></button><p>${sync.link() ? 'Your devices share a copy that only your sync code can open.' : 'Everything stays on this device and nowhere else. If you lose it or clear Safari’s website data, it’s gone.'} Save a copy now and then.</p>
 <button type="button" class="line" data-a="copy"><span class="under">Save a copy</span><span>${last ? 'Last: ' + dayName(last) : n + (n === 1 ? ' purchase' : ' purchases')}</span></button>
 <label class="line"><span class="under">Open a copy or a file of purchases</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></section>`;
+  },
+  sync() {
+    const l = sync.link();
+    return `<section class="v"><header class="ask"><h1 tabindex="-1">Sync</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">${l ? `<p class="state">${syncText()}</p>
+<h2>Your sync code</h2><div class="code" aria-label="Sync code">${sync.spaced(l.code)}</div>
+<p>On your other device, open Spent from its home screen icon, go to Settings, then Sync, and paste this in. Keep it private: anyone with it can see your spending.</p>
+<div class="act"><button type="button" class="save dark" data-a="copycode">Copy code</button></div>
+<button type="button" class="line" data-a="syncoff"><span class="under">Stop syncing this device</span></button>
+<button type="button" class="line" data-a="syncerase"><span class="under">${sure ? 'Tap again to delete the shared copy' : 'Stop everywhere and delete the shared copy'}</span></button>` : `
+<h2>First device</h2><p>Start on the device that has your spending. You’ll get a code for the other one.</p><div class="act"><button type="button" class="save dark" data-a="syncstart" ${working ? 'disabled' : ''}>${working ? 'One moment' : 'Start syncing'}</button></div>
+<h2>Other device</h2><p>Paste the code from the first one.</p><div class="act"><input class="note" data-f="code" value="${esc(typedCode)}" placeholder="Sync code" aria-label="Sync code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><button type="button" class="save dark" data-a="syncjoin" ${working ? 'disabled' : ''}>Join</button></div>`}</div></section>`;
   },
   kind() {
     const has = draft.id ? S.items.filter((i) => i.cat === draft.id).length : 0;
@@ -165,12 +179,39 @@ function render(from = null, moved = false) {
   if (moved) app.querySelector('h1')?.focus({ preventScroll: true });
 }
 
+/* keeping devices the same */
+let syncState = '', syncAt = 0, syncing = null, syncT, working = false, typedCode = '';
+const TROUBLE = { offline: 'No connection. It will sync when you’re back online.', 'not ready': 'The sync database isn’t set up yet.', trouble: 'That didn’t work. It will try again.', old: 'Close Spent and open it again to get the new version, then it will sync.' };
+const syncText = () => TROUBLE[syncState] || (syncAt ? 'Up to date' : 'Syncing');
+const showSync = () => { const el = app.querySelector('.state'); if (el) el.textContent = syncText(); };
+// What came from the other device. Undo goes away, since it would take the other device's changes back too.
+const takeIn = (s) => {
+  S = s; store(); quiet(); if (draft || document.activeElement?.matches('input')) return;
+  if (view.v === 'cat' && !S.cats.some((c) => c.id === view.id)) { view = { v: 'month', n: view.n }; history.replaceState(view, ''); }
+  render();
+};
+const syncNow = () => {
+  if (!sync.link()) return Promise.resolve('off'); if (syncing) { syncSoon(); return syncing; } clearTimeout(syncT);
+  return syncing = sync.round(VERSION, () => JSON.stringify(S), takeIn).then((r) => { if (r === 'gone') { sync.leave(); say('The shared copy was deleted. Your spending is still here.'); if (view.v === 'sync' || view.v === 'set') render(); } if (r === 'done') syncAt = Date.now(); syncState = r; return r; }, (e) => syncState = TROUBLE[e.message] ? e.message : 'trouble').finally(() => { syncing = null; showSync(); });
+};
+const syncSoon = () => { if (!sync.link()) return; clearTimeout(syncT); syncT = setTimeout(syncNow, 1200); };
+const connect = async (code, joining) => {
+  working = true; render();
+  try {
+    if (joining && !(await sync.exists(code))) { say('Nothing is shared under that code. Check it and try again.'); return; }
+    if (joining) sync.join(code); else sync.start(code);
+    const r = await syncNow(); if (r !== 'done') { sync.leave(); say(TROUBLE[r] || 'That didn’t work. Try again.'); return; }
+    typedCode = ''; navigator.storage?.persist?.().catch(() => {}); say(joining ? 'Joined. This device has everything now.' : 'Syncing is on');
+  } catch (e) { say(e.message === 'offline' ? 'No connection. Try again when you’re online.' : TROUBLE[e.message] || 'That didn’t work. Try again.'); } finally { working = false; if (view.v === 'sync') render(); }
+};
+
 /* what taps do */
 const saveItem = () => {
   const c = cents(draft.t); if (!c) { say('Type an amount first'); return; }
   const { edit, cat: id, d } = draft, n = draft.n.trim(), fa = draft.f ? cents(draft.f.a) : 0, f = fa ? { k: draft.f.k, a: fa } : undefined;
   const done = `${edit ? 'Changed to' : 'Added'} ${exact(c)} ${edit ? 'in' : 'to'} ${cat(id).name}`, was = JSON.stringify(S);
-  if (edit) Object.assign(S.items.find((i) => i.id === edit), { cat: id, c, d, n, f }); else S.items.push({ id: newId(), cat: id, c, d, n, t: Date.now(), f });
+  const old = edit && S.items.find((i) => i.id === edit);
+  if (old) Object.assign(old, { cat: id, c, d, n, f }); else S.items.push({ id: newId(), cat: id, c, d, n, t: Date.now(), f });
   keep(); draft = null; navigator.storage?.persist?.().catch(() => {});
   const m = monthOf(d); back(edit ? null : { v: 'month', m: m === thisMonth() ? undefined : m }); say(done, was);
 };
@@ -205,12 +246,19 @@ const DO = {
   save: saveItem,
   drop: () => { const id = draft.edit, was = JSON.stringify(S); S.items = S.items.filter((i) => i.id !== id); keep(); draft = null; back(); say('Deleted', was); },
   set: () => { put('spent-seen-limit', '1'); go({ v: 'set' }); },
+  sync: () => go({ v: 'sync' }),
+  syncstart: () => connect(sync.newCode(), false),
+  syncjoin: () => { const c = sync.tidy(typedCode); if (c) connect(c, true); else say('That code isn’t complete. It has 24 letters and numbers.'); },
+  copycode: async () => { try { await navigator.clipboard.writeText(sync.spaced(sync.link().code)); say('Copied'); } catch { say('Press and hold the code to copy it'); } },
+  syncoff: () => { sync.leave(); render(); say('This device has stopped syncing. Your spending is still here.'); },
+  syncerase: async () => { if (!sure) { sure = true; render(); return; } sure = false; const { code } = sync.link(); try { await sync.erase(code); sync.leave(); say('Shared copy deleted. Your spending is still on each device.'); } catch (e) { say(TROUBLE[e.message] || 'That didn’t work. Try again.'); } render(); },
   kind: (d) => { const c = d.id && cat(d.id), used = S.cats.map((x) => x.colour), free = Array.from({ length: COLOURS }, (_, i) => i).find((i) => !used.includes(i)); draft = c ? { ...c } : { id: null, name: '', colour: free ?? 0 }; go({ v: 'kind' }); },
   colour: (d) => { draft.colour = +d.i; sure = false; render(); },
   savekind: () => {
     const name = draft.name.trim(); if (!name) { say('Give it a name first'); return; }
     if (S.cats.some((c) => c.id !== draft.id && c.name.toLowerCase() === name.toLowerCase())) { say('You already have one called ' + name); return; }
-    if (draft.id) Object.assign(cat(draft.id), { name, colour: draft.colour }); else { const at = S.cats.findIndex((c) => c.id === 'other'); S.cats.splice(at < 0 ? S.cats.length : at, 0, { id: newId(), name, colour: draft.colour }); }
+    const old = S.cats.find((c) => c.id === draft.id);
+    if (old) Object.assign(old, { name, colour: draft.colour }); else { const at = S.cats.findIndex((c) => c.id === 'other'); S.cats.splice(at < 0 ? S.cats.length : at, 0, { id: newId(), name, colour: draft.colour }); }
     keep(); draft = null; back();
   },
   dropkind: () => {
@@ -227,7 +275,7 @@ const DO = {
   }
 };
 app.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el) DO[el.dataset.a](el.dataset, el); });
-app.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f === 'n') draft.n = e.target.value; if (f === 'name') draft.name = e.target.value; });
+app.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f === 'n') draft.n = e.target.value; if (f === 'name') draft.name = e.target.value; if (f === 'code') typedCode = e.target.value; });
 app.addEventListener('change', async (e) => {
   const el = e.target, f = el.dataset.f;
   if (f === 'd') { if (el.value) { draft.d = el.value; el.previousElementSibling.textContent = dayName(draft.d); } else el.value = draft.d; }
@@ -253,14 +301,15 @@ addEventListener('resize', () => { const now = innerWidth + 'x' + innerHeight; i
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { if (!document.activeElement?.matches('input')) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { load(); if (!draft) render(); } });
 let day = today();
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (day !== today()) { day = today(); if (!draft && view.v !== 'set') render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; syncNow(); if (day !== today()) { day = today(); if (!draft && !['set', 'sync'].includes(view.v)) render(); } });
 render(); document.fonts?.load('600 20px Outfit').then(() => { if (view.v === 'month') drawMap(); });
+addEventListener('online', () => syncNow()); setInterval(() => { if (!document.hidden) syncNow(); }, 20000); syncNow();
 if (broken) say('Your saved data couldn’t be read. It has been set aside, not deleted.');
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // Looks for a new version each time it's opened, and starts again with it when nothing is being typed.
   const sw = navigator.serviceWorker; let had = !!sw.controller, newer = false;
-  const restart = () => { if (newer && !draft && view.v !== 'set') location.reload(); };
+  const restart = () => { if (newer && !draft && !['set', 'sync'].includes(view.v)) location.reload(); };
   sw.addEventListener('controllerchange', () => { newer = had; had = true; restart(); });
   sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) { restart(); r.update().catch(() => {}); } })).catch(() => {});
 }

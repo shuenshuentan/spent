@@ -33,4 +33,12 @@ assert.equal(merge(fx, JSON.stringify(fx)), null); assert.equal(merge(fx, '{'), 
 // cash goes down with later purchases only
 const m1 = { ...fresh(), cash: { c: 10000, d: '2026-03-05', t: 100 } }; m1.items.push(...[['2026-03-04', 200, 1], ['2026-03-05', 50, 2], ['2026-03-05', 150, 4], ['2026-03-06', 1, 8]].map(([d, t, c], i) => ({ id: 'm' + i, cat: 'c1', c, d, n: '', t })));
 assert.equal(L.cashNow(m1), 9988); assert.equal(L.cashNow(fresh()), null); assert.deepEqual(read(JSON.stringify(m1)), m1); assert.equal(read({ ...m1, cash: { c: 'x' } }).cash, undefined);
+// two devices
+const it = (id, c, cat = 'c1') => ({ id, cat, c, d: '2026-03-01', n: '', t: 1 }), st = (items, more = {}) => read({ ...fresh(), items, ...more }), ids = (s) => s.items.map((i) => i.id + i.c).sort().join();
+const B = st([it('a', 1), it('b', 2), it('c', 3)]), M = st([it('a', 9), it('b', 2), it('m', 5)]), T = st([it('a', 1), it('c', 4), it('t', 6)], { limit: 70, cash: { c: 5, d: '2026-03-01', t: 2 } });
+assert.equal(ids(L.merge3(B, M, T)), 'a9,c4,m5,t6'); assert.equal(L.merge3(B, M, T).limit, 70); assert.equal(L.merge3(B, M, T).cash.c, 5);
+assert.equal(ids(L.merge3(null, M, T)), 'a1,b2,c4,m5,t6'); assert.deepEqual(L.merge3(T, T, T), T); assert.deepEqual(L.merge3(null, fresh(), T), T);
+const noCash = read({ ...T, cash: undefined, limit: 0 }); assert.equal(L.merge3(T, noCash, T).cash, undefined); assert.equal(L.merge3(T, noCash, T).limit, 0);
+const fewer = { ...T, cats: T.cats.filter((c) => c.id !== 'c3') }; assert.ok(!L.merge3(null, fresh(), fewer).cats.some((c) => c.id === 'c3')); assert.ok(!L.merge3(T, T, fewer).cats.some((c) => c.id === 'c3'));
+assert.equal(L.merge3(T, { ...T, items: [...T.items, it('z', 1, 'c3')] }, fewer).items.at(-1).cat, 'other');
 console.log('all good');

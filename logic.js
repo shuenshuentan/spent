@@ -110,3 +110,18 @@ export const merge = (s, raw) => {
   let twice = 0; const add = more.items.filter((i) => { if (have.has(i.id)) return false; if (typed[i.d + i.c]) { typed[i.d + i.c]--; twice++; return false; } return true; });
   return { s: { ...s, cats, items: [...s.items, ...add.map((i) => ({ ...i, cat: to[i.cat] }))] }, added: add.length, had: again + twice };
 };
+
+// Puts two devices together. base is what both had last time, so anything that differs from it was changed on that side.
+// When both changed the same thing, mine is kept, and a change beats a deletion. With no base (a device just joining) nothing is deleted.
+export const merge3 = (base, mine, theirs) => {
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const pick = (b, m, t) => eq(m, t) || eq(m, b) ? t : eq(t, b) ? m : base ? m ?? t : t ?? m;
+  const list = (kind, own) => {
+    const [b, m, t] = [base, mine, theirs].map((s) => new Map((s?.[kind] || []).map((x) => [x.id, x]))), out = [];
+    for (const id of new Set([...t.keys(), ...m.keys()])) { if (!base && !t.has(id) && own && !own(id)) continue; const x = pick(b.get(id), m.get(id), t.get(id)); if (x) out.push(x); }
+    return out;
+  };
+  // A joining device brings its own categories only if it has used them.
+  const cats = list('cats', (id) => mine.items.some((i) => i.cat === id)), limit = pick(base?.limit || undefined, mine.limit || undefined, theirs.limit || undefined), cash = pick(base?.cash, mine.cash, theirs.cash);
+  return read({ v: 1, cats: [...cats.filter((c) => c.id !== 'other'), ...cats.filter((c) => c.id === 'other')], items: list('items'), limit: limit || 0, cash });
+};

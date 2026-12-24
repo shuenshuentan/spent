@@ -12,7 +12,9 @@ Bright by day, dark when the phone is in dark mode. Works offline. Plain HTML, C
 
 ## Privacy
 
-What you spend stays on your phone, in the browser's storage. Nothing is sent anywhere, and nothing personal belongs in this repo.
+What you spend stays on your device, in the browser's storage, unless you turn on sync. Nothing personal belongs in this repo.
+
+With **Settings → Sync** on, your devices share one copy in Supabase. It's locked on the device with a 24-character code before it's sent, so the database, and anyone looking into it, only sees scrambled text. Run `supabase/sync.sql` once in the Supabase SQL editor to set it up.
 Clearing Safari's website data deletes it, so use **Settings → Save a copy** now and then. **Open a copy** puts it back. A file marked `"add": true` is added to what's there instead of replacing it.
 Exchange rates start from a list in `logic.js` and then follow what you last paid. Nothing is looked up online.
 
@@ -28,6 +30,8 @@ Exchange rates start from a list in `logic.js` and then follow what you last pai
 | `logic.js` | Sums, dates, the block layout, and reading saved data |
 | `app.js` | The screens and what taps do |
 | `style.css` | The look, and the 12 category colours for light and dark |
+| `sync.js` | Locks, sends and fetches the copy that devices share |
+| `supabase/sync.sql` | The database side of sync |
 | `sw.js` | Makes it work offline |
 | `tools/` | Tests |
 
