@@ -1,13 +1,14 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 6;
+const VERSION = 7;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const today = () => dayKey(new Date());
+const currency = () => get('spent-currency') !== 'off'; // a choice for this device, so it isn't synced
 const signed = (c, f) => (c < 0 ? '-' : '') + f(c);
 const thisMonth = () => monthOf(today());
 
@@ -66,17 +67,17 @@ const dayName = (d) => {
 const pen = document.createElement('canvas').getContext('2d');
 const wide = (t, w, track = 0) => { pen.font = w + ' 100px Outfit, system-ui, sans-serif'; return pen.measureText(t).width / 100 + track * t.length; };
 
-const tile = (b, m) => {
-  const w = b.w - 3, h = b.h - 3, p = Math.min(w > 150 ? 17 : w > 84 ? 11 : 6, h / 5), room = w - 2 * p, amount = whole(b.c);
-  let fn = Math.min(24, h * 0.24, room / wide(b.cat.name, 500)), fa = Math.min(48, h * 0.34, room / wide(amount, 600, -0.03), Math.max(17, fn * 1.95));
+const tile = (b, m, z) => {
+  const w = b.w - 3, h = b.h - 3, p = Math.min((w > 150 ? 17 : w > 84 ? 11 : 6) * z, h / 5), room = w - 2 * p, amount = whole(b.c);
+  let fn = Math.min(24 * z, h * 0.24, room / wide(b.cat.name, 500)), fa = Math.min(48 * z, h * 0.34, room / wide(amount, 600, -0.03), Math.max(17, fn * 1.95));
   if (fn < 10.5) fn = 0;
   fa = Math.min(fa, (h - 2 * p - fn * 1.2) / 1.12); if (fa < 10.5) fa = 0;
-  const left = h - 2 * p - fn * 1.2 - fa * 1.12, bars = room > 84 && left > 76, bh = Math.min(120, left - 26), ws = bars ? weeks(S, m, b.cat.id) : [], top = Math.max(1, ...ws.map((x) => x.c));
+  const left = h - 2 * p - fn * 1.2 - fa * 1.12, bars = room > 84 && left > 76, bh = Math.min(120 * z * z, left - 26), ws = bars ? weeks(S, m, b.cat.id) : [], top = Math.max(1, ...ws.map((x) => x.c));
   return `<button type="button" class="tile ${k(b.cat)}" data-a="cat" data-id="${b.cat.id}" aria-label="${esc(b.cat.name)}, ${exact(b.c)}" style="left:${(b.x + 1.5).toFixed(1)}px;top:${(b.y + 1.5).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;padding:${p.toFixed(1)}px"><span>${fn ? `<b style="font-size:${fn.toFixed(1)}px">${esc(b.cat.name)}</b>` : ''}${fa ? `<strong style="font-size:${fa.toFixed(1)}px">${amount}</strong>` : ''}</span>${bars ? `<span class="mini" aria-hidden="true" style="height:${bh.toFixed(0)}px">${ws.map((x) => `<i style="height:${(x.c / top * 100).toFixed(1)}%"></i>`).join('')}</span>` : ''}</button>`;
 };
 const drawMap = () => {
-  const box = app.querySelector('.map'); if (!box) return; const m = view.m || thisMonth(), r = box.getBoundingClientRect();
-  box.innerHTML = blocks(byCat(S, m), r.width, r.height).map((b) => tile(b, m)).join('');
+  const box = app.querySelector('.map'); if (!box) return; const m = view.m || thisMonth(), r = box.getBoundingClientRect(), z = Math.min(1.7, Math.max(1, Math.min(r.width, r.height) / 560));
+  box.innerHTML = blocks(byCat(S, m), r.width, r.height).map((b) => tile(b, m, z)).join('');
 };
 
 const SCREENS = {
@@ -84,59 +85,60 @@ const SCREENS = {
     const m = view.m || thisMonth(), now = thisMonth(), total = sum(inMonth(S, m)), left = S.limit - total, cash = m === now ? cashNow(S) : null;
     const older = S.items.some((i) => monthOf(i.d) < m), newer = m < now || S.items.some((i) => monthOf(i.d) > m);
     const side = S.limit ? (left < 0 ? whole(-left) + ' over' : whole(left) + (m < now ? ' under' : ' left')) : get('spent-seen-limit') ? '' : 'Set a limit';
-    return `<section class="v"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${older ? btn('step', 'Month before', 'back', 'data-by="-1"') : ''}${newer ? btn('step', 'Month after', 'next', 'data-by="1"') : ''}${btn('set', 'Settings', 'set')}</div>
-<div class="sumline"><div class="big">${whole(total)}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div></header>
+    return `<section class="v mon"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${older ? btn('step', 'Month before', 'back', 'data-by="-1"') : ''}${newer ? btn('step', 'Month after', 'next', 'data-by="1"') : ''}${btn('set', 'Settings', 'set')}</div>
+<div class="sumline ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div></header>
 ${total ? '<div class="map"></div>' : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}
 ${nav('month')}</section>`;
   },
   cat() {
     const c = cat(view.id), m = view.m || thisMonth(), it = inMonth(S, m, c.id).sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t), t = sum(it), all = sum(inMonth(S, m)), ws = weeks(S, m, c.id), top = Math.max(1, ...ws.map((x) => x.c));
     const share = all ? Math.round(t / all * 100) : 0;
-    return `<section class="v flood cat ${k(c)}"><div class="scroll pad"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div>
-<h1 class="name" tabindex="-1">${esc(c.name)}</h1><div class="big">${whole(t)}</div><p>${t ? (share < 1 ? 'Less than 1' : share) + '% of what you spent in ' + monthName(m) : 'Nothing in ' + monthName(m)}</p>
-${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><i style="height:calc((100% - 60px)*${(x.c / top).toFixed(3)})"></i><span>${x.name}</span></div>`).join('')}</div>` : ''}
-${t ? '<p class="tip">Tap one to change anything about it.</p>' : ''}${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}${i.f ? `<small>${exact(i.f.a)} ${i.f.k} at ${rateText(i.c / i.f.a)}</small>` : ''}</span><b>${exact(i.c)}</b></button>`).join('')}</div></section>`;
+    return `<section class="v flood cat ${k(c)}"><div class="scroll pad"><div class="sum"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div>
+<h1 class="name" tabindex="-1">${esc(c.name)}</h1><div class="big" style="--n:${whole(t).length}">${whole(t)}</div><p>${t ? (share < 1 ? 'Less than 1' : share) + '% of what you spent in ' + monthName(m) : 'Nothing in ' + monthName(m)}</p>
+${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><i style="height:calc((100% - 60px)*${(x.c / top).toFixed(3)})"></i><span>${x.name}</span></div>`).join('')}</div>` : ''}</div>
+<div class="list">${t ? '<p class="tip">Tap one to change anything about it.</p>' : ''}${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}${i.f ? `<small>${exact(i.f.a)} ${i.f.k} at ${rateText(i.c / i.f.a)}</small>` : ''}</span><b>${exact(i.c)}</b></button>`).join('')}</div></div></section>`;
   },
   choose() {
     return `<section class="v"><header class="ask"><h1 tabindex="-1">What was it for?</h1>${btn('shut', 'Close', 'shut')}</header><div class="rows">${S.cats.map((c) => `<button type="button" class="row ${k(c)}" data-a="pick" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div></section>`;
   },
   amt() {
     const c = cat(draft.cat), old = !!draft.edit;
-    return `<section class="v flood pad foot ${k(c)}"><h1 class="sr" tabindex="-1">${old ? 'Change' : 'How much'}, ${esc(c.name)}</h1>
-<div class="bar"><div class="back">${btn(old ? 'back' : 'rechoose', old ? 'Back' : 'Choose another category', 'back')}<button type="button" class="${old ? 'under' : ''}" data-a="rechoose" style="min-height:48px" aria-label="${esc(c.name)}. Change category">${esc(c.name)}</button></div>
+    return `<section class="v flood pad foot slim ${k(c)}"><h1 class="sr" tabindex="-1">${old ? 'Change' : 'How much'}, ${esc(c.name)}</h1>
+<div class="half"><div class="bar"><div class="back">${btn(old ? 'back' : 'rechoose', old ? 'Back' : 'Choose another category', 'back')}<button type="button" class="${old ? 'under' : ''}" data-a="rechoose" style="min-height:48px" aria-label="${esc(c.name)}. Change category">${esc(c.name)}</button></div>
 <label class="date under"><span>${dayName(draft.d)}</span><input type="date" data-f="d" value="${draft.d}" required aria-label="Date"></label></div>
 <div class="amt big" aria-live="polite"></div>
 <div class="fx"></div>
-<input class="note" data-f="n" maxlength="60" value="${esc(draft.n)}" placeholder="What was it? (if you like)" aria-label="What was it?" autocomplete="off" enterkeyhint="done">
-<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((x) => `<button type="button" data-a="key" data-k="${x}" ${x === 'del' ? 'aria-label="Delete"' : x === '.' ? 'aria-label="Point"' : ''}>${x === 'del' ? ICON.del : x}</button>`).join('')}</div>
-<button type="button" class="save" data-a="save">Save</button>${old ? '<button type="button" class="del under" data-a="drop">Delete this</button>' : ''}</section>`;
+<input class="note" data-f="n" maxlength="60" value="${esc(draft.n)}" placeholder="What was it? (if you like)" aria-label="What was it?" autocomplete="off" enterkeyhint="done"></div>
+<div class="half"><div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((x) => `<button type="button" data-a="key" data-k="${x}" ${x === 'del' ? 'aria-label="Delete"' : x === '.' ? 'aria-label="Point"' : ''}>${x === 'del' ? ICON.del : x}</button>`).join('')}</div>
+<button type="button" class="save" data-a="save">Save</button>${old ? '<button type="button" class="del under" data-a="drop">Delete this</button>' : ''}</div></section>`;
   },
   money() {
     const used = [...new Set(S.items.filter((i) => i.f).sort((a, b) => b.d.localeCompare(a.d)).map((i) => i.f.k))], on = draft.f?.k || HOME;
-    return `<section class="v flood ${k(cat(draft.cat))}"><header class="ask"><h1 tabindex="-1">Paid in</h1>${btn('unmoney', 'Close', 'shut')}</header><div class="scroll">${[HOME, ...used, ...Object.keys(MONEY).filter((x) => !used.includes(x))].map((x) => `<button type="button" class="line" data-a="paidin" data-k="${x}" ${x === on ? 'aria-current="true"' : ''}><span>${x === HOME ? 'Hong Kong dollar' : MONEY[x][0]}</span><b>${x}</b></button>`).join('')}</div></section>`;
+    return `<section class="v flood slim ${k(cat(draft.cat))}"><header class="ask"><h1 tabindex="-1">Paid in</h1>${btn('unmoney', 'Close', 'shut')}</header><div class="scroll">${[HOME, ...used, ...Object.keys(MONEY).filter((x) => !used.includes(x))].map((x) => `<button type="button" class="line" data-a="paidin" data-k="${x}" ${x === on ? 'aria-current="true"' : ''}><span>${x === HOME ? 'Hong Kong dollar' : MONEY[x][0]}</span><b>${x}</b></button>`).join('')}</div></section>`;
   },
   year() {
     const y = view.y || today().slice(0, 4), c = view.cat && S.cats.find((x) => x.id === view.cat), v = yearBars(S, y, c?.id), top = Math.max(1, ...v), all = v.reduce((a, b) => a + b, 0), s = view.sel ?? -1;
     const older = S.items.some((i) => i.d.slice(0, 4) < y), newer = y < today().slice(0, 4) || S.items.some((i) => i.d.slice(0, 4) > y);
     const m = s < 0 ? '' : y + '-' + String(s + 1).padStart(2, '0');
     return `<section class="v year ${c ? 'flood ' + k(c) : ''}"><header class="head"><div class="top"><h1 tabindex="-1">${c ? esc(c.name) : 'Everything'} in ${s < 0 ? y : MONTHS[s]}</h1>${older ? btn('ystep', 'Year before', 'back', 'data-by="-1"') : ''}${newer ? btn('ystep', 'Year after', 'next', 'data-by="1"') : ''}</div>
-<div class="big">${whole(s < 0 ? all : v[s])}</div>${s < 0 ? `<p style="min-height:44px">${all ? 'About ' + whole(all / monthsCounted(S, y, today())) + ' a month' : 'Nothing yet'}</p>` : `<button type="button" class="under" style="min-height:44px" data-a="openmonth" data-m="${m}">Open ${MONTHS[s]}</button>`}</header>
+<div class="big" style="--n:${whole(s < 0 ? all : v[s]).length}">${whole(s < 0 ? all : v[s])}</div>${s < 0 ? `<p style="min-height:44px">${all ? 'About ' + whole(all / monthsCounted(S, y, today())) + ' a month' : 'Nothing yet'}</p>` : `<button type="button" class="under" style="min-height:44px" data-a="openmonth" data-m="${m}">Open ${MONTHS[s]}</button>`}</header>
 <div class="bars" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 && s !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"><i style="height:calc((100% - 32px)*${(x / top).toFixed(3)})"></i>${MONTHS[i][0]}</button>`).join('')}</div>
 <div class="strip" role="group" aria-label="Show one category">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><i></i></button>`).join('')}</div>${nav('year')}</section>`;
   },
   set() {
     const n = S.items.length, cash = cashNow(S), last = get('spent-copy');
-    return `<section class="v"><header class="ask"><h1 tabindex="-1">Settings</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">
+    return `<section class="v"><header class="ask"><h1 tabindex="-1">Settings</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set two"><div>
 <label class="line"><span>Cash you have now</span><input data-f="cash" inputmode="decimal" autocomplete="off" placeholder="None" value="${cash === null ? '' : signed(cash, exact)}" enterkeyhint="done"></label><p>Goes down with each purchase you add from now on. When money comes in, type the new total.</p>
 <label class="line"><span>Monthly limit</span><input data-f="limit" inputmode="decimal" autocomplete="off" placeholder="None" value="${S.limit ? exact(S.limit) : ''}" enterkeyhint="done"></label><p>Shows how much you have left. Leave it empty for no limit.</p>
-<h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}
-<h2>Your data</h2><button type="button" class="line" data-a="sync"><span class="under">Sync iPhone and iPad</span><span>${sync.link() ? 'On' : 'Off'}</span></button><p>${sync.link() ? 'Your devices share a copy that only your sync code can open.' : 'Everything stays on this device and nowhere else. If you lose it or clear Safari’s website data, it’s gone.'} Save a copy now and then.</p>
+<button type="button" class="line" data-a="currency" aria-pressed="${currency()}"><span class="under">Show ${HOME} on the Month screen</span><span>${currency() ? 'On' : 'Off'}</span></button></div>
+<div class="kinds"><h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}</div>
+<div><h2>Your data</h2><button type="button" class="line" data-a="sync"><span class="under">Sync iPhone and iPad</span><span>${sync.link() ? 'On' : 'Off'}</span></button><p>${sync.link() ? 'Your devices share a copy that only your sync code can open.' : 'Everything stays on this device and nowhere else. If you lose it or clear Safari’s website data, it’s gone.'} Save a copy now and then.</p>
 <button type="button" class="line" data-a="copy"><span class="under">Save a copy</span><span>${last ? 'Last: ' + dayName(last) : n + (n === 1 ? ' purchase' : ' purchases')}</span></button>
-<label class="line"><span class="under">Open a copy or a file of purchases</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></section>`;
+<label class="line"><span class="under">Open a copy or a file of purchases</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></div></section>`;
   },
   sync() {
     const l = sync.link();
-    return `<section class="v"><header class="ask"><h1 tabindex="-1">Sync</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">${l ? `<p class="state">${syncText()}</p>
+    return `<section class="v slim"><header class="ask"><h1 tabindex="-1">Sync</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">${l ? `<p class="state">${syncText()}</p>
 <h2>Your sync code</h2><div class="code" aria-label="Sync code">${sync.spaced(l.code)}</div>
 <p>On your other device, open Spent from its home screen icon, go to Settings, then Sync, and paste this in. Keep it private: anyone with it can see your spending.</p>
 <div class="act"><button type="button" class="save dark" data-a="copycode">Copy code</button></div>
@@ -147,7 +149,7 @@ ${t ? '<p class="tip">Tap one to change anything about it.</p>' : ''}${it.map((i
   },
   kind() {
     const has = draft.id ? S.items.filter((i) => i.cat === draft.id).length : 0;
-    return `<section class="v flood k${draft.colour}"><div class="scroll pad"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div><h1 class="name" style="font-size:30px;margin-bottom:12px" tabindex="-1">${draft.id ? 'Change category' : 'New category'}</h1>
+    return `<section class="v flood slim k${draft.colour}"><div class="scroll pad"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div><h1 class="name" style="font-size:30px;margin-bottom:12px" tabindex="-1">${draft.id ? 'Change category' : 'New category'}</h1>
 <input class="note" data-f="name" maxlength="18" value="${esc(draft.name)}" placeholder="Name" aria-label="Name" autocomplete="off" enterkeyhint="done">
 <div class="swatches" role="group" aria-label="Colour">${Array.from({ length: COLOURS }, (_, i) => `<button type="button" class="k${i}" data-a="colour" data-i="${i}" aria-pressed="${draft.colour === i}" aria-label="${['Orange', 'Pink', 'Blue', 'Yellow', 'Violet', 'Green', 'Sky', 'Grey', 'Lime', 'Brown', 'Navy', 'Peach'][i]}"></button>`).join('')}</div>
 <button type="button" class="save" style="margin-top:22px" data-a="savekind">Save</button>
@@ -155,7 +157,7 @@ ${draft.id && draft.id !== 'other' ? `<button type="button" class="del under" da
   }
 };
 
-const showAmount = () => { const el = app.querySelector('.amt'); if (!el) return; const f = draft.f, typed = draft.on === 'f' ? f.a : draft.t, [a, b] = (typed || '0').split('.'), t = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b === undefined ? '' : '.' + b); el.textContent = t; const box = el.clientWidth || 340; el.style.fontSize = Math.min(172, el.clientHeight * 0.92, box / Math.max(0.5, wide(t, 600, -0.045))).toFixed(1) + 'px';
+const showAmount = () => { const el = app.querySelector('.amt'); if (!el) return; const f = draft.f, typed = draft.on === 'f' ? f.a : draft.t, [a, b] = (typed || '0').split('.'), t = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b === undefined ? '' : '.' + b); el.textContent = t; const box = el.clientWidth || 340; el.style.fontSize = Math.min(innerWidth < 700 ? 172 : 260, el.clientHeight * 0.92, box / Math.max(0.5, wide(t, 600, -0.045))).toFixed(1) + 'px';
   // The currency being typed (tap to change it), the rate, and what that comes to in the other one (tap to type that instead).
   const other = f && (draft.on === 'f' ? exact(cents(draft.t)) + ' ' + HOME : exact(cents(f.a)) + ' ' + f.k);
   app.querySelector('.fx').innerHTML = `<button type="button" class="under" data-a="money" aria-label="Paid in ${draft.on === 'f' ? f.k : HOME}. Change currency">${draft.on === 'f' ? f.k : HOME}</button>${f ? `<span>${f.r ? 'at ' + rateText(f.r) : ''}</span><button type="button" class="under" data-a="other">${other}</button>` : ''}`;
@@ -247,6 +249,7 @@ const DO = {
   drop: () => { const id = draft.edit, was = JSON.stringify(S); S.items = S.items.filter((i) => i.id !== id); keep(); draft = null; back(); say('Deleted', was); },
   set: () => { put('spent-seen-limit', '1'); go({ v: 'set' }); },
   sync: () => go({ v: 'sync' }),
+  currency: () => { put('spent-currency', currency() ? 'off' : 'on'); render(); },
   syncstart: () => connect(sync.newCode(), false),
   syncjoin: () => { const c = sync.tidy(typedCode); if (c) connect(c, true); else say('That code isn’t complete. It has 24 letters and numbers.'); },
   copycode: async () => { try { await navigator.clipboard.writeText(sync.spaced(sync.link().code)); say('Copied'); } catch { say('Press and hold the code to copy it'); } },

@@ -23,7 +23,7 @@ async def main():
     bad = []
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
-        for name, w, h, dark in [('phone', 390, 760, 0), ('phone-dark', 390, 760, 1), ('small', 320, 548, 0), ('ipad', 820, 1100, 0)]:
+        for name, w, h, dark in [('phone', 390, 760, 0), ('phone-dark', 390, 760, 1), ('small', 320, 548, 0), ('ipad', 820, 1180, 0), ('ipad-side', 1180, 820, 0), ('ipad-side-dark', 1024, 768, 1), ('ipad-mini', 744, 1133, 0), ('ipad-mini-side', 1133, 744, 0), ('ipad-big-side', 1366, 1024, 0)]:
             c = await b.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True, color_scheme='dark' if dark else 'light', service_workers='block', device_scale_factor=2, timezone_id='Asia/Hong_Kong')
             g = await c.new_page(); g.on('pageerror', lambda e: bad.append(f'{name} error {e}')); g.on('console', lambda m: bad.append(f'{name} {m.text}') if m.type == 'error' else None); await g.clock.set_fixed_time(NOW)
             step = 0
@@ -41,7 +41,7 @@ async def main():
                 if note: await g.fill('.note', note)
             await tap('.add'); await snap('choose'); await tap('.row:has-text("Fun")'); await snap('amount-empty'); await tap('.save'); want('Type an amount' in await g.inner_text('#say'), 'no message for an empty amount')
             for k in '88.5': await tap(f'[data-k="{k}"]')
-            await g.fill('.note', 'Cinema <b>'); await snap('amount'); await tap('.save'); await snap('one'); want((await store())['items'][0]['c'] == 8850, 'wrong amount saved'); want(await g.inner_text('.head .big') == '88.50', 'wrong total')
+            await g.fill('.note', 'Cinema <b>'); await snap('amount'); await tap('.save'); await snap('one'); want((await store())['items'][0]['c'] == 8850, 'wrong amount saved'); want(await g.inner_text('.head .big') == '88.50 HKD', 'wrong total')
             await tap('#say button'); await g.wait_for_timeout(100); want(not (await store())['items'], 'undo failed')
             await add('Fun', '88.5', 'Cinema'); await tap('.save'); await g.wait_for_timeout(200); await tap('.tile'); await snap('one-cat'); await tap('.item'); await g.wait_for_timeout(200); await tap('[data-k="del"]'); await tap('[data-k="del"]'); await tap('.back .under'); await tap('.row:has-text("Health")'); await g.fill('input[type=date]', '2026-11-30'); await snap('edit'); await tap('.save'); await g.wait_for_timeout(300)
             i = (await store())['items'][0]; want((i['c'], i['cat'], i['d']) == (8800, 'c7', '2026-11-30'), f'edit saved {i}'); want(await g.evaluate('history.state.v') in ('cat', 'month'), 'edit went somewhere odd')
@@ -57,6 +57,7 @@ async def main():
             await g.locator('input[type=file]').set_input_files({'name': 'x.json', 'mimeType': 'application/json', 'buffer': b'{"nope":1}'}); await g.wait_for_timeout(150); want('isn’t a copy' in await g.inner_text('#say') and len((await store())['items']) == 420, 'bad file refused')
             await g.locator('input[type=file]').set_input_files({'name': 'x.json', 'mimeType': 'application/json', 'buffer': json.dumps(dict(json.loads(seed()), items=json.loads(seed())['items'][:3])).encode()}); await g.wait_for_timeout(150); want(len((await store())['items']) == 3, 'opened copy'); await tap('#say button'); await g.wait_for_timeout(100); want(len((await store())['items']) == 420, 'undo copy')
             await tap('[data-a=back]'); await snap('over-limit')
+            await tap('[data-a=set]'); await tap('[data-a=currency]'); await tap('[data-a=back]'); await g.wait_for_timeout(150); await snap('no-currency'); want('HKD' not in await g.inner_text('.head'), 'currency off'); await tap('[data-a=set]'); await tap('[data-a=currency]'); await tap('[data-a=back]'); await g.wait_for_timeout(150)
             # cash goes down with a new purchase, and typing a new total starts again
             await tap('[data-a=set]'); await g.fill('[data-f=cash]', '5,000.50'); await g.keyboard.press('Enter'); await g.wait_for_timeout(80); await snap('cash-settings'); await g.clock.set_fixed_time(NOW + dt.timedelta(minutes=1)); await tap('[data-a=back]'); want('5,001 cash' in await g.inner_text('.side'), 'cash shown')
             await add('Fun', '100.25'); await tap('.save'); await g.wait_for_timeout(200); await snap('cash'); want('4,900 cash' in await g.inner_text('.side'), 'cash went down'); await tap('[data-a=set]'); want(await g.input_value('[data-f=cash]') == '4,900.25', 'cash left'); await g.fill('[data-f=cash]', '-3'); await g.keyboard.press('Enter'); await g.wait_for_timeout(80); want(await g.input_value('[data-f=cash]') == '4,900.25', 'bad cash refused')
