@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 9;
+const VERSION = 10;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -36,8 +36,13 @@ const change = (text, fn) => { const was = JSON.stringify(S); fn(); keep(); if (
 
 /* where you are. Month and Year swap in place; everything else goes one step deeper, so swiping back works. */
 let listAt = null, view = { v: 'month', n: 0 }, draft = null, after = null, sure = false;
+// picking several purchases to change together: which list it's happening in, and the ones picked
+let picked = null;
+const place = () => [view.v, view.id, view.m].join(), picking = () => picked?.at === place();
+const pickedItems = () => S.items.filter((i) => picked?.ids.has(i.id));
 history.replaceState(view, '');
 const go = (next, { swap = false, from = null } = {}) => {
+  if (next.v !== 'move') picked = null;
   const n = swap ? view.n : view.n + 1; view = { ...next, n }; sure = false; quiet();
   history[swap ? 'replaceState' : 'pushState'](view, ''); render(from, true);
 };
@@ -48,6 +53,7 @@ addEventListener('popstate', (e) => {
   view = e.state?.v ? e.state : { v: 'month', n: 0 }; sure = false;
   if (after) { view = { ...after, n: view.n }; history.replaceState(view, ''); after = null; }
   if ((['choose', 'amt', 'kind', 'money'].includes(view.v) && !draft) || (view.v === 'cat' && !S.cats.some((c) => c.id === view.id))) { view = { v: 'month', n: view.n }; history.replaceState(view, ''); }
+  if (view.v === 'move' && !picked) { view = { v: 'month', n: view.n }; history.replaceState(view, ''); } if (view.v !== 'move' && !picking()) picked = null;
   render(null, true); if (listAt && listAt.v === view.v && listAt.id === view.id && listAt.m === view.m) { const el = app.querySelector('.scroll'); if (el) el.scrollTop = listAt.y; listAt = null; }
 });
 
@@ -89,10 +95,15 @@ const drawMap = () => {
   box.innerHTML = blocks(byCat(S, m), r.width, r.height).map((b) => tile(b, m, z)).join('');
 };
 
+// the line above a list that starts picking, a tick for each row, and the bar that changes what's picked
+const pickLine = (text, n) => `<div class="pickline"><span>${text}</span><button type="button" class="under" data-a="${picking() ? 'pickall' : 'select'}">${picking() ? (picked.ids.size < n ? 'Select all' : 'Select none') : 'Select'}</button></div>`;
+const rowDoes = (i) => picking() ? `data-a="tick" aria-pressed="${picked.ids.has(i.id)}"` : 'data-a="edit"';
+const tick = () => picking() ? '<svg class="tick" viewBox="0 0 26 26" aria-hidden="true"><path d="M6 13.5L11 18.5L20 8"/></svg>' : '';
+const pickBar = () => { const n = pickedItems().length; return `<div class="nav picks"><button type="button" data-a="unselect">Cancel</button><button type="button" class="add" data-a="move" ${n ? '' : 'disabled'}>${n ? `Change category<small>${n} selected</small>` : 'Tap the ones to change'}</button></div>`; };
 // every purchase in a month, day by day
 const ledger = (m) => {
   const by = {}; inMonth(S, m).forEach((i) => (by[i.d] ||= []).push(i)); const days = Object.entries(by).sort(([a], [b]) => b.localeCompare(a));
-  return `<div class="scroll ledger">${days.map(([d, it]) => `<h2><span>${dayName(d)}</span>${it.length > 1 ? `<span>${exact(sum(it))}</span>` : ''}</h2>${it.sort((a, b) => b.t - a.t).map((i) => { const c = cat(i.cat); return `<button type="button" class="buy ${k(c)}" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${esc(c.name)}, ${exact(i.c)}, ${dayName(d)}"><span>${esc(i.n || c.name)}${i.n || i.f ? `<small>${i.n ? esc(c.name) : ''}${i.n && i.f ? ', ' : ''}${i.f ? exact(i.f.a) + ' ' + i.f.k : ''}</small>` : ''}</span><b>${exact(i.c)}</b></button>`; }).join('')}`).join('')}</div>`;
+  return `<div class="scroll ledger">${pickLine('', inMonth(S, m).length)}${days.map(([d, it]) => `<h2><span>${dayName(d)}</span>${it.length > 1 ? `<span>${exact(sum(it))}</span>` : ''}</h2>${it.sort((a, b) => b.t - a.t).map((i) => { const c = cat(i.cat); return `<button type="button" class="buy ${k(c)}" ${rowDoes(i)} data-id="${i.id}" aria-label="${picking() ? '' : 'Change '}${esc(i.n || c.name)}, ${esc(c.name)}, ${exact(i.c)}, ${dayName(d)}"><span>${esc(i.n || c.name)}${i.n || i.f ? `<small>${i.n ? esc(c.name) : ''}${i.n && i.f ? ', ' : ''}${i.f ? exact(i.f.a) + ' ' + i.f.k : ''}</small>` : ''}</span><b>${exact(i.c)}</b>${tick()}</button>`; }).join('')}`).join('')}</div>`;
 };
 
 const SCREENS = {
@@ -103,7 +114,7 @@ const SCREENS = {
     return `<section class="v mon"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${arrows('step', 'Month', older, newer)}${listed() ? btn('monthview', 'Show blocks', 'blocks') : btn('monthview', 'Show a list of every purchase', 'list')}${btn('set', 'Settings', 'set')}</div>
 <div class="sumline ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div>${total && also().length ? `<div class="also" aria-label="The same total in other currencies">${also().map((x) => `<span>${whole(Math.round(total / rateFor(S, x)))} ${x}</span>`).join('')}</div>` : ''}</header>
 ${total ? (listed() ? ledger(m) : '<div class="map"></div>') : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}
-${nav('month')}</section>`;
+${picking() ? pickBar() : nav('month')}</section>`;
   },
   cat() {
     const c = cat(view.id), m = view.m || thisMonth(), it = inMonth(S, m, c.id).sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t), t = sum(it), all = sum(inMonth(S, m)), ws = weeks(S, m, c.id), top = Math.max(1, ...ws.map((x) => x.c));
@@ -111,10 +122,14 @@ ${nav('month')}</section>`;
     return `<section class="v flood cat ${k(c)}"><div class="scroll pad"><div class="sum"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div>
 <h1 class="name" tabindex="-1">${esc(c.name)}</h1><div class="big" style="--n:${whole(t).length}">${whole(t)}</div><p>${t ? (share < 1 ? 'Less than 1' : share) + '% of what you spent in ' + monthName(m) : 'Nothing in ' + monthName(m)}</p>
 ${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><i style="height:calc((100% - 60px)*${(x.c / top).toFixed(3)})"></i><span>${x.name}</span></div>`).join('')}</div>` : ''}</div>
-<div class="list">${t ? '<p class="tip">Tap one to change anything about it.</p>' : ''}${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}${i.f ? `<small>${exact(i.f.a)} ${i.f.k} at ${rateText(i.c / i.f.a)}</small>` : ''}</span><b>${exact(i.c)}</b></button>`).join('')}</div></div></section>`;
+<div class="list">${t ? pickLine(picking() ? '' : 'Tap one to change it.', it.length) : ''}${it.map((i) => `<button type="button" class="item" ${rowDoes(i)} data-id="${i.id}" aria-label="${picking() ? '' : 'Change '}${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}${i.f ? `<small>${exact(i.f.a)} ${i.f.k} at ${rateText(i.c / i.f.a)}</small>` : ''}</span><b>${exact(i.c)}</b>${tick()}</button>`).join('')}</div></div>${picking() ? pickBar() : ''}</section>`;
   },
   choose() {
     return `<section class="v"><header class="ask"><h1 tabindex="-1">What was it for?</h1>${btn('shut', 'Close', 'shut')}</header><div class="rows">${S.cats.map((c) => `<button type="button" class="row ${k(c)}" data-a="pick" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div></section>`;
+  },
+  move() {
+    const n = pickedItems().length;
+    return `<section class="v"><header class="ask"><h1 tabindex="-1">Change ${n === 1 ? 'it' : 'all ' + n} to</h1>${btn('back', 'Close', 'shut')}</header><div class="rows">${S.cats.map((c) => `<button type="button" class="row ${k(c)}" data-a="moveto" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div></section>`;
   },
   amt() {
     const c = cat(draft.cat), old = !!draft.edit;
@@ -174,7 +189,7 @@ ${Object.keys(MONEY).map((x) => `<button type="button" class="line money" data-a
     const has = draft.id ? S.items.filter((i) => i.cat === draft.id).length : 0;
     return `<section class="v flood slim k${draft.colour}"><div class="scroll pad"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div><h1 class="name" style="font-size:30px;margin-bottom:12px" tabindex="-1">${draft.id ? 'Change category' : 'New category'}</h1>
 <input class="note" data-f="name" maxlength="18" value="${esc(draft.name)}" placeholder="Name" aria-label="Name" autocomplete="off" enterkeyhint="done">
-<div class="swatches" role="group" aria-label="Colour">${Array.from({ length: COLOURS }, (_, i) => `<button type="button" class="k${i}" data-a="colour" data-i="${i}" aria-pressed="${draft.colour === i}" aria-label="${['Orange', 'Pink', 'Blue', 'Yellow', 'Violet', 'Green', 'Sky', 'Grey', 'Lime', 'Brown', 'Navy', 'Peach'][i]}"></button>`).join('')}</div>
+<div class="swatches" role="group" aria-label="Colour">${Array.from({ length: COLOURS }, (_, i) => i).filter((i) => i === draft.colour || i === cat(draft.id).colour && draft.id || !S.cats.some((c) => c.colour === i)).map((i) => `<button type="button" class="k${i}" data-a="colour" data-i="${i}" aria-pressed="${draft.colour === i}" aria-label="${['Orange', 'Pink', 'Blue', 'Yellow', 'Violet', 'Green', 'Sky', 'Grey', 'Lime', 'Brown', 'Navy', 'Peach'][i]}"></button>`).join('')}</div>
 <button type="button" class="save" style="margin-top:22px" data-a="savekind">Save</button>
 ${draft.id && draft.id !== 'other' ? `<button type="button" class="del under" data-a="dropkind">${sure ? 'Tap again to delete' : 'Delete' + (has ? ` and move its ${has === 1 ? 'one purchase' : has + ' purchases'} to ${esc(cat('other').name)}` : ' this category')}</button>` : ''}</div></section>`;
   }
@@ -248,7 +263,13 @@ const DO = {
   openmonth: (d) => go({ v: 'month', m: d.m === thisMonth() ? undefined : d.m }, { swap: true }),
   bar: (d) => { view = { ...view, sel: view.sel === +d.i ? undefined : +d.i }; history.replaceState(view, ''); render(); },
   only: (d) => { view = { ...view, cat: view.cat === d.id ? undefined : d.id }; history.replaceState(view, ''); render(); },
-  monthview: () => { put('spent-month', listed() ? 'blocks' : 'list'); render(); },
+  select: () => { picked = { at: place(), ids: new Set() }; quiet(); render(); },
+  unselect: () => { picked = null; render(); },
+  tick: ({ id }) => { if (!picked.ids.delete(id)) picked.ids.add(id); render(); },
+  pickall: () => { const all = inMonth(S, view.m || thisMonth(), view.id); picked.ids = new Set(picked.ids.size < all.length ? all.map((i) => i.id) : []); render(); },
+  move: () => { listAt = { v: view.v, id: view.id, m: view.m, y: app.querySelector('.scroll')?.scrollTop || 0 }; go({ v: 'move' }); },
+  moveto: ({ id }) => { const it = pickedItems(), was = JSON.stringify(S); it.forEach((i) => { i.cat = id; }); keep(); picked = null; back(); say(`Changed ${it.length === 1 ? 'one purchase' : it.length + ' purchases'} to ${cat(id).name}`, was); },
+  monthview: () => { picked = null; put('spent-month', listed() ? 'blocks' : 'list'); render(); },
   yearview: () => { put('spent-year', !view.cat && mixed() ? 'bars' : 'mix'); view = { ...view, cat: undefined }; history.replaceState(view, ''); render(); },
   add: () => { draft = { t: '', n: '', d: view.v === 'month' && view.m ? view.m + '-01' : today(), cat: null, edit: null, f: null, on: 't' }; go({ v: 'choose' }); },
   pick: (d, el) => { draft.cat = d.id; go({ v: 'amt' }, { swap: true, from: el.getBoundingClientRect() }); },
@@ -324,6 +345,36 @@ addEventListener('keydown', (e) => {
   if (view.v === 'amt') { const x = e.key === 'Backspace' ? 'del' : /^[0-9.]$/.test(e.key) ? e.key : ''; if (x) { e.preventDefault(); DO.key({ k: x }); } else if (e.key === 'Enter' && !e.target.closest?.('button')) saveItem(); }
   if (e.key === 'Escape' && view.n) view.v === 'choose' ? DO.shut() : view.v === 'money' ? DO.unmoney() : back();
 });
+
+/* swiping between months. The blocks or the list follow the finger; the far left edge is left to the phone's own swipe back. */
+let drag = null, swiped = -1000;
+const PAGE = '.map,.ledger,.empty', still = matchMedia('(prefers-reduced-motion:reduce)');
+const slide = (el, from, to) => el.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: still.matches ? 0 : 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+const swipeTo = (by, x) => {
+  const old = app.querySelector(PAGE), w = old.offsetWidth, ghost = old.cloneNode(true), at = [old.offsetLeft, old.offsetTop, w, old.offsetHeight], y = old.scrollTop;
+  DO.step({ by });
+  ghost.inert = true; ghost.setAttribute('aria-hidden', 'true'); ghost.classList.add('ghost'); ['left', 'top', 'width', 'height'].forEach((s, i) => { ghost.style[s] = at[i] + 'px'; }); ghost.style.transform = '';
+  const page = app.querySelector(PAGE); page.after(ghost); ghost.scrollTop = y;
+  slide(ghost, x, -by * w).onfinish = () => ghost.remove(); slide(page, x + by * w, 0);
+};
+const letGo = (e) => {
+  if (!drag || e.pointerId !== drag.id) return; const { el, on, x, by, t, x0 } = drag; drag = null; if (!on || !el.isConnected) return;
+  swiped = e.timeStamp; el.style.transform = '';
+  const far = Math.abs(e.clientX - x0), fast = far / Math.max(1, e.timeStamp - t) > 0.35;
+  if (e.type === 'pointerup' && by && (far > Math.min(120, el.offsetWidth * 0.25) || (fast && far > 30))) swipeTo(by, x); else slide(el, x, 0);
+};
+app.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary) { if (drag?.on && drag.el.isConnected) { drag.el.style.transform = ''; } drag = null; return; }
+  drag = view.v === 'month' && !picking() && e.pointerType !== 'mouse' && e.clientX > 24 ? { id: e.pointerId, x0: e.clientX, y0: e.clientY, t: e.timeStamp, el: app.querySelector(PAGE), on: false, x: 0, by: 0 } : null;
+});
+app.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.on) { if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { drag = null; return; } if (Math.abs(dx) < 10) return; drag.on = true; }
+  const by = dx < 0 ? 1 : -1, open = app.querySelector(`[data-a=step][data-by="${by}"]`);
+  drag.by = open ? by : 0; drag.x = open ? dx : dx * 0.2; drag.el.style.transform = `translateX(${drag.x}px)`;
+});
+app.addEventListener('pointerup', letGo); app.addEventListener('pointercancel', letGo);
+app.addEventListener('click', (e) => { if (e.timeStamp - swiped < 350 && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
 
 /* keeping up with the phone */
 let size = app.clientWidth + 'x' + app.clientHeight; // turning the iPad, or resizing its window
