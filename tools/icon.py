@@ -20,7 +20,7 @@ def path(r):
     g = scale(g, SIZE, SIZE, origin=(51, 50)).simplify(0.008)
     return ''.join('M' + 'L'.join(f'{x:.2f} {y:.2f}' for x, y in q.coords[:-1]) + 'Z' for h in getattr(g, 'geoms', [g]) for q in [h.exterior, *h.interiors])
 def four(a, b, c, d): return f'<path fill="{a}" d="M0 0H62.2V62.2H0z"/><path fill="{b}" d="M62 0H100V62.2H62z"/><path fill="{c}" d="M0 62H38.2V100H0z"/><path fill="{d}" d="M38 62H100V100H38z"/>'
-def svg(r=CORNER, i='s'): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="{i}"><path clip-rule="evenodd" d="{path(r)}"/></clipPath>{four(T, P, B, A)}<g clip-path="url(#{i})">{four(A, B, T, P)}</g></svg>'
+def svg(r=CORNER, i='s'): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="{i}"><path clip-rule="evenodd" d="{path(r)}"/></clipPath>{four(T, P, B, A)}<g clip-path="url(#{i})">{four(B, A, P, T)}</g></svg>'
 def shoot(html, out, w, h, k=1): subprocess.run(['google-chrome', '--headless', '--no-sandbox', f'--force-device-scale-factor={k}', f'--window-size={w},{h}', f'--screenshot={out}', html], stderr=subprocess.DEVNULL, check=True)
 if __name__ == '__main__':
     s = svg(float(sys.argv[1]) if len(sys.argv) > 1 else CORNER); open(ROOT + '/icons/icon.svg', 'w').write(s); d = tempfile.mkdtemp()
