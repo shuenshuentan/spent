@@ -1,0 +1,32 @@
+# Spent
+
+A phone app for seeing where your money goes, in blocks of colour.
+
+- **Month:** every category is a block, and a bigger block means you spent more. The big ones show how the month went, week by week. Tap one to open it.
+- **Add:** tap what it was for, type the amount, save. You can add a note or change the date.
+- **Year:** one bar for each month. Tap a colour to see just that category, or a bar to see that month.
+- **Settings:** a monthly limit, your categories and their colours, and a way to save a copy of everything.
+
+Bright by day, dark when the phone is in dark mode. Works offline. Plain HTML, CSS and JavaScript with no build step.
+
+## Privacy
+
+What you spend stays on your phone, in the browser's storage. Nothing is sent anywhere, and nothing personal belongs in this repo.
+Clearing Safari's website data deletes it, so use **Settings → Save a copy** now and then. **Open a copy** puts it back.
+
+## Putting it on a phone
+
+1. In this repo: **Settings → Pages → Deploy from a branch → `main` / root**.
+2. Open the address in Safari, then **Share → Add to Home Screen**. Open it from there: the home screen app and Safari keep separate data.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `logic.js` | Sums, dates, the block layout, and reading saved data |
+| `app.js` | The screens and what taps do |
+| `style.css` | The look, and the 12 category colours for light and dark |
+| `sw.js` | Makes it work offline |
+| `tools/` | Tests |
+
+The text is set in Outfit, under the SIL Open Font License (`fonts/OFL.txt`).

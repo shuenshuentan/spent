@@ -1,0 +1,233 @@
+import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks } from './logic.js';
+
+const VERSION = 1;
+const app = document.getElementById('app'), sayBox = document.getElementById('say');
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const today = () => dayKey(new Date());
+const thisMonth = () => monthOf(today());
+
+/* saved data */
+let S = fresh(), broken = false;
+const load = () => { const raw = get(KEY); if (!raw) return; const s = read(raw); if (s) S = s; else { put(KEY + '-unreadable', raw); broken = true; } };
+load();
+const keep = () => { if (!put(KEY, JSON.stringify(S))) say('This phone wouldn’t save that. Its storage may be full or blocked.'); };
+const cat = (id) => S.cats.find((c) => c.id === id) || S.cats.find((c) => c.id === 'other');
+const k = (c) => 'k' + c.colour;
+
+/* a line at the bottom, with Undo when something was changed */
+let sayT;
+const quiet = () => { clearTimeout(sayT); sayBox.innerHTML = ''; };
+const say = (text, undo) => {
+  quiet(); sayBox.innerHTML = `<div><span>${esc(text)}</span>${undo ? '<button type="button">Undo</button>' : ''}</div>`;
+  if (undo) sayBox.querySelector('button').onclick = () => { S = read(undo); keep(); quiet(); render(); };
+  sayT = setTimeout(quiet, undo ? 7000 : 4000);
+};
+const change = (text, fn) => { const was = JSON.stringify(S); fn(); keep(); if (text) say(text, was); };
+
+/* where you are. Month and Year swap in place; everything else goes one step deeper, so swiping back works. */
+let view = { v: 'month', n: 0 }, draft = null, after = null, sure = false;
+history.replaceState(view, '');
+const go = (next, { swap = false, from = null } = {}) => {
+  const n = swap ? view.n : view.n + 1; view = { ...next, n }; sure = false; quiet();
+  history[swap ? 'replaceState' : 'pushState'](view, ''); render(from, true);
+};
+const back = (then) => {
+  if (view.n > 0) { after = then || null; history.back(); } else { view = { v: 'month', n: 0, ...then }; history.replaceState(view, ''); render(null, true); }
+};
+addEventListener('popstate', (e) => {
+  view = e.state?.v ? e.state : { v: 'month', n: 0 }; sure = false;
+  if (after) { view = { ...after, n: view.n }; history.replaceState(view, ''); after = null; }
+  if ((['choose', 'amt', 'kind'].includes(view.v) && !draft) || (view.v === 'cat' && !S.cats.some((c) => c.id === view.id))) { view = { v: 'month', n: view.n }; history.replaceState(view, ''); }
+  render(null, true);
+});
+
+/* drawing */
+const ICON = {
+  back: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M16 4L7 13L16 22"/></svg>',
+  next: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M10 4L19 13L10 22"/></svg>',
+  shut: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 4L22 22M22 4L4 22"/></svg>',
+  set: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 8H12M20 8H23M3 18H6M14 18H23"/><circle cx="16" cy="8" r="3.4"/><circle cx="10" cy="18" r="3.4"/></svg>',
+  del: '<svg viewBox="0 0 36 30" aria-hidden="true"><path d="M12 4H32V26H12L3 15ZM18 11L26 19M26 11L18 19"/></svg>'
+};
+const btn = (a, label, icon, more = '') => `<button type="button" class="ic" data-a="${a}" aria-label="${label}" ${more}>${ICON[icon]}</button>`;
+const nav = (on) => `<nav class="nav" aria-label="Screens"><button type="button" data-a="month" ${on === 'month' ? 'aria-current="page"' : ''}>Month</button><button type="button" data-a="year" ${on === 'year' ? 'aria-current="page"' : ''}>Year</button><button type="button" class="add" data-a="add">Add</button></nav>`;
+const monthName = (m) => MONTHS[+m.slice(5) - 1] + (m.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + m.slice(0, 4));
+const dayName = (d) => {
+  const t = new Date(), y = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1);
+  return d === dayKey(t) ? 'Today' : d === dayKey(y) ? 'Yesterday' : +d.slice(8) + ' ' + MONTHS[+d.slice(5, 7) - 1].slice(0, 3) + (d.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + d.slice(0, 4));
+};
+const pen = document.createElement('canvas').getContext('2d');
+const wide = (t, w, track = 0) => { pen.font = w + ' 100px Outfit, system-ui, sans-serif'; return pen.measureText(t).width / 100 + track * t.length; };
+
+const tile = (b, m) => {
+  const w = b.w - 3, h = b.h - 3, p = Math.min(w > 150 ? 17 : w > 84 ? 11 : 6, h / 5), room = w - 2 * p, amount = whole(b.c);
+  let fn = Math.min(24, h * 0.24, room / wide(b.cat.name, 500)), fa = Math.min(48, h * 0.34, room / wide(amount, 600, -0.03), Math.max(17, fn * 1.95));
+  if (fn < 10.5) fn = 0;
+  fa = Math.min(fa, (h - 2 * p - fn * 1.2) / 1.12); if (fa < 10.5) fa = 0;
+  const left = h - 2 * p - fn * 1.2 - fa * 1.12, bars = room > 84 && left > 76, bh = Math.min(120, left - 26), ws = bars ? weeks(S, m, b.cat.id) : [], top = Math.max(1, ...ws.map((x) => x.c));
+  return `<button type="button" class="tile ${k(b.cat)}" data-a="cat" data-id="${b.cat.id}" aria-label="${esc(b.cat.name)}, ${exact(b.c)}" style="left:${(b.x + 1.5).toFixed(1)}px;top:${(b.y + 1.5).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;padding:${p.toFixed(1)}px"><span>${fn ? `<b style="font-size:${fn.toFixed(1)}px">${esc(b.cat.name)}</b>` : ''}${fa ? `<strong style="font-size:${fa.toFixed(1)}px">${amount}</strong>` : ''}</span>${bars ? `<span class="mini" aria-hidden="true" style="height:${bh.toFixed(0)}px">${ws.map((x) => `<i style="height:${(x.c / top * 100).toFixed(1)}%"></i>`).join('')}</span>` : ''}</button>`;
+};
+const drawMap = () => {
+  const box = app.querySelector('.map'); if (!box) return; const m = view.m || thisMonth(), r = box.getBoundingClientRect();
+  box.innerHTML = blocks(byCat(S, m), r.width, r.height).map((b) => tile(b, m)).join('');
+};
+
+const SCREENS = {
+  month() {
+    const m = view.m || thisMonth(), now = thisMonth(), total = sum(inMonth(S, m)), left = S.limit - total;
+    const older = S.items.some((i) => monthOf(i.d) < m), newer = m < now || S.items.some((i) => monthOf(i.d) > m);
+    const side = S.limit ? (left < 0 ? whole(-left) + ' over' : whole(left) + (m < now ? ' under' : ' left')) : get('spent-seen-limit') ? '' : 'Set a limit';
+    return `<section class="v"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${older ? btn('step', 'Month before', 'back', 'data-by="-1"') : ''}${newer ? btn('step', 'Month after', 'next', 'data-by="1"') : ''}${btn('set', 'Settings', 'set')}</div>
+<div class="sumline"><div class="big">${whole(total)}</div>${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></header>
+${total ? '<div class="map"></div>' : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}
+${nav('month')}</section>`;
+  },
+  cat() {
+    const c = cat(view.id), m = view.m || thisMonth(), it = inMonth(S, m, c.id).sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t), t = sum(it), all = sum(inMonth(S, m)), ws = weeks(S, m, c.id), top = Math.max(1, ...ws.map((x) => x.c));
+    const share = all ? Math.round(t / all * 100) : 0;
+    return `<section class="v flood cat ${k(c)}"><div class="scroll pad"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div>
+<h1 class="name" tabindex="-1">${esc(c.name)}</h1><div class="big">${whole(t)}</div><p>${t ? (share < 1 ? 'Less than 1' : share) + '% of what you spent in ' + monthName(m) : 'Nothing in ' + monthName(m)}</p>
+${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><i style="height:calc((100% - 60px)*${(x.c / top).toFixed(3)})"></i><span>${x.name}</span></div>`).join('')}</div>` : ''}
+${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}</span><b>${exact(i.c)}</b></button>`).join('')}</div></section>`;
+  },
+  choose() {
+    return `<section class="v"><header class="ask"><h1 tabindex="-1">What was it for?</h1>${btn('shut', 'Close', 'shut')}</header><div class="rows">${S.cats.map((c) => `<button type="button" class="row ${k(c)}" data-a="pick" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div></section>`;
+  },
+  amt() {
+    const c = cat(draft.cat), old = !!draft.edit;
+    return `<section class="v flood pad foot ${k(c)}"><h1 class="sr" tabindex="-1">${old ? 'Change' : 'How much'}, ${esc(c.name)}</h1>
+<div class="bar"><div class="back">${btn(old ? 'back' : 'rechoose', old ? 'Back' : 'Choose another category', 'back')}<button type="button" class="${old ? 'under' : ''}" data-a="rechoose" style="min-height:48px" aria-label="${esc(c.name)}. Change category">${esc(c.name)}</button></div>
+<label class="date under"><span>${dayName(draft.d)}</span><input type="date" data-f="d" value="${draft.d}" required aria-label="Date"></label></div>
+<div class="amt big" aria-live="polite"></div>
+<input class="note" data-f="n" maxlength="60" value="${esc(draft.n)}" placeholder="What was it? (if you like)" aria-label="What was it?" autocomplete="off" enterkeyhint="done">
+<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((x) => `<button type="button" data-a="key" data-k="${x}" ${x === 'del' ? 'aria-label="Delete"' : x === '.' ? 'aria-label="Point"' : ''}>${x === 'del' ? ICON.del : x}</button>`).join('')}</div>
+<button type="button" class="save" data-a="save">Save</button>${old ? '<button type="button" class="del under" data-a="drop">Delete this</button>' : ''}</section>`;
+  },
+  year() {
+    const y = view.y || today().slice(0, 4), c = view.cat && S.cats.find((x) => x.id === view.cat), v = yearBars(S, y, c?.id), top = Math.max(1, ...v), all = v.reduce((a, b) => a + b, 0), s = view.sel ?? -1;
+    const older = S.items.some((i) => i.d.slice(0, 4) < y), newer = y < today().slice(0, 4) || S.items.some((i) => i.d.slice(0, 4) > y);
+    const m = s < 0 ? '' : y + '-' + String(s + 1).padStart(2, '0');
+    return `<section class="v year ${c ? 'flood ' + k(c) : ''}"><header class="head"><div class="top"><h1 tabindex="-1">${c ? esc(c.name) : 'Everything'} in ${s < 0 ? y : MONTHS[s]}</h1>${older ? btn('ystep', 'Year before', 'back', 'data-by="-1"') : ''}${newer ? btn('ystep', 'Year after', 'next', 'data-by="1"') : ''}</div>
+<div class="big">${whole(s < 0 ? all : v[s])}</div>${s < 0 ? `<p style="min-height:44px">${all ? 'About ' + whole(all / monthsCounted(S, y, today())) + ' a month' : 'Nothing yet'}</p>` : `<button type="button" class="under" style="min-height:44px" data-a="openmonth" data-m="${m}">Open ${MONTHS[s]}</button>`}</header>
+<div class="bars" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 && s !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"><i style="height:calc((100% - 32px)*${(x / top).toFixed(3)})"></i>${MONTHS[i][0]}</button>`).join('')}</div>
+<div class="strip" role="group" aria-label="Show one category">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><i></i></button>`).join('')}</div>${nav('year')}</section>`;
+  },
+  set() {
+    const n = S.items.length, last = get('spent-copy');
+    return `<section class="v"><header class="ask"><h1 tabindex="-1">Settings</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">
+<label class="line"><span>Monthly limit</span><input data-f="limit" inputmode="decimal" autocomplete="off" placeholder="None" value="${S.limit ? exact(S.limit) : ''}" enterkeyhint="done"></label><p>Shows how much you have left. Leave it empty for no limit.</p>
+<h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}
+<h2>Your data</h2><p>Everything stays on this phone and nowhere else. If you lose the phone or clear Safari’s website data, it’s gone, so save a copy now and then.</p>
+<button type="button" class="line" data-a="copy"><span class="under">Save a copy</span><span>${last ? 'Last: ' + dayName(last) : n + (n === 1 ? ' purchase' : ' purchases')}</span></button>
+<label class="line"><span class="under">Open a copy</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></section>`;
+  },
+  kind() {
+    const has = draft.id ? S.items.filter((i) => i.cat === draft.id).length : 0;
+    return `<section class="v flood k${draft.colour}"><div class="scroll pad"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div><h1 class="name" style="font-size:30px;margin-bottom:12px" tabindex="-1">${draft.id ? 'Change category' : 'New category'}</h1>
+<input class="note" data-f="name" maxlength="18" value="${esc(draft.name)}" placeholder="Name" aria-label="Name" autocomplete="off" enterkeyhint="done">
+<div class="swatches" role="group" aria-label="Colour">${Array.from({ length: COLOURS }, (_, i) => `<button type="button" class="k${i}" data-a="colour" data-i="${i}" aria-pressed="${draft.colour === i}" aria-label="${['Orange', 'Pink', 'Blue', 'Yellow', 'Violet', 'Green', 'Sky', 'Grey', 'Lime', 'Brown', 'Navy', 'Peach'][i]}"></button>`).join('')}</div>
+<button type="button" class="save" style="margin-top:22px" data-a="savekind">Save</button>
+${draft.id && draft.id !== 'other' ? `<button type="button" class="del under" data-a="dropkind">${sure ? 'Tap again to delete' : 'Delete' + (has ? ` and move its ${has === 1 ? 'one purchase' : has + ' purchases'} to ${esc(cat('other').name)}` : ' this category')}</button>` : ''}</div></section>`;
+  }
+};
+
+const showAmount = () => { const el = app.querySelector('.amt'); if (!el) return; const [a, b] = (draft.t || '0').split('.'), t = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b === undefined ? '' : '.' + b); el.textContent = t; const box = el.clientWidth || 340; el.style.fontSize = Math.min(172, el.clientHeight * 0.92, box / Math.max(0.5, wide(t, 600, -0.045))).toFixed(1) + 'px'; };
+
+function render(from = null, moved = false) {
+  const keepScroll = !moved && app.querySelector('.scroll')?.scrollTop, was = !moved && view.v === 'year' ? [...app.querySelectorAll('.bars i')].map((i) => i.offsetHeight) : null;
+  app.innerHTML = SCREENS[view.v]();
+  const v = app.firstElementChild;
+  if (view.v === 'month') drawMap();
+  if (view.v === 'amt') showAmount();
+  if (keepScroll) app.querySelector('.scroll').scrollTop = keepScroll;
+  if (was?.length) { const is = [...app.querySelectorAll('.bars i')], h = is.map((i) => i.style.height); is.forEach((i, n) => { i.style.height = was[n] + 'px'; }); v.offsetHeight; is.forEach((i, n) => { i.style.height = h[n]; }); }
+  if (from) { const a = app.getBoundingClientRect(), s = v.style; s.setProperty('--t', from.top - a.top + 'px'); s.setProperty('--l', from.left - a.left + 'px'); s.setProperty('--r', a.right - from.right + 'px'); s.setProperty('--b', a.bottom - from.bottom + 'px'); v.classList.add('grow'); }
+  const paint = getComputedStyle(v).backgroundColor; document.body.style.setProperty('--page', paint); document.querySelector('meta[name=theme-color]').content = paint;
+  if (moved) app.querySelector('h1')?.focus({ preventScroll: true });
+}
+
+/* what taps do */
+const saveItem = () => {
+  const c = cents(draft.t); if (!c) { say('Type an amount first'); return; }
+  const { edit, cat: id, d } = draft, n = draft.n.trim();
+  const done = `${edit ? 'Changed to' : 'Added'} ${exact(c)} ${edit ? 'in' : 'to'} ${cat(id).name}`, was = JSON.stringify(S);
+  if (edit) Object.assign(S.items.find((i) => i.id === edit), { cat: id, c, d, n }); else S.items.push({ id: newId(), cat: id, c, d, n, t: Date.now() });
+  keep(); draft = null; navigator.storage?.persist?.().catch(() => {});
+  const m = monthOf(d); back(edit ? null : { v: 'month', m: m === thisMonth() ? undefined : m }); say(done, was);
+};
+const DO = {
+  month: () => go({ v: 'month' }, { swap: true }),
+  year: () => go({ v: 'year' }, { swap: true }),
+  step: (d) => { const m = addMonths(view.m || thisMonth(), +d.by); go({ v: 'month', m: m === thisMonth() ? undefined : m }, { swap: true }); },
+  ystep: (d) => go({ v: 'year', cat: view.cat, y: String(+(view.y || today().slice(0, 4)) + +d.by) }, { swap: true }),
+  openmonth: (d) => go({ v: 'month', m: d.m === thisMonth() ? undefined : d.m }, { swap: true }),
+  bar: (d) => { view = { ...view, sel: view.sel === +d.i ? undefined : +d.i }; history.replaceState(view, ''); render(); },
+  only: (d) => { view = { ...view, cat: view.cat === d.id ? undefined : d.id }; history.replaceState(view, ''); render(); },
+  add: () => { draft = { t: '', n: '', d: view.v === 'month' && view.m ? view.m + '-01' : today(), cat: null, edit: null }; go({ v: 'choose' }); },
+  pick: (d, el) => { draft.cat = d.id; go({ v: 'amt' }, { swap: true, from: el.getBoundingClientRect() }); },
+  rechoose: () => go({ v: 'choose' }, { swap: true }),
+  shut: () => { if (draft?.edit) go({ v: 'amt' }, { swap: true }); else { draft = null; back(); } },
+  back: () => back(),
+  cat: (d, el) => go({ v: 'cat', id: d.id, m: view.m }, { from: el.getBoundingClientRect() }),
+  edit: (d) => { const i = S.items.find((x) => x.id === d.id); if (!i) return; draft = { t: exact(i.c).replace(/,/g, ''), n: i.n, d: i.d, cat: i.cat, edit: i.id }; go({ v: 'amt' }); },
+  key: (d) => { draft.t = press(draft.t, d.k); showAmount(); },
+  save: saveItem,
+  drop: () => { const id = draft.edit, was = JSON.stringify(S); S.items = S.items.filter((i) => i.id !== id); keep(); draft = null; back(); say('Deleted', was); },
+  set: () => { put('spent-seen-limit', '1'); go({ v: 'set' }); },
+  kind: (d) => { const c = d.id && cat(d.id), used = S.cats.map((x) => x.colour), free = Array.from({ length: COLOURS }, (_, i) => i).find((i) => !used.includes(i)); draft = c ? { ...c } : { id: null, name: '', colour: free ?? 0 }; go({ v: 'kind' }); },
+  colour: (d) => { draft.colour = +d.i; sure = false; render(); },
+  savekind: () => {
+    const name = draft.name.trim(); if (!name) { say('Give it a name first'); return; }
+    if (S.cats.some((c) => c.id !== draft.id && c.name.toLowerCase() === name.toLowerCase())) { say('You already have one called ' + name); return; }
+    if (draft.id) Object.assign(cat(draft.id), { name, colour: draft.colour }); else { const at = S.cats.findIndex((c) => c.id === 'other'); S.cats.splice(at < 0 ? S.cats.length : at, 0, { id: newId(), name, colour: draft.colour }); }
+    keep(); draft = null; back();
+  },
+  dropkind: () => {
+    if (!sure) { sure = true; render(); return; }
+    const { id, name } = draft, was = JSON.stringify(S); S.items.forEach((i) => { if (i.cat === id) i.cat = 'other'; }); S.cats = S.cats.filter((c) => c.id !== id); keep(); draft = null; back(); say('Deleted ' + name, was);
+  },
+  copy: async () => {
+    const f = new File([JSON.stringify(S)], `spent-${today()}.json`, { type: 'application/json' });
+    try {
+      if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+      put('spent-copy', today()); if (view.v === 'set') render();
+    } catch (e) { if (e.name !== 'AbortError') say('That didn’t work. Try again.'); }
+  }
+};
+app.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el) DO[el.dataset.a](el.dataset, el); });
+app.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f === 'n') draft.n = e.target.value; if (f === 'name') draft.name = e.target.value; });
+app.addEventListener('change', async (e) => {
+  const el = e.target, f = el.dataset.f;
+  if (f === 'd') { if (el.value) { draft.d = el.value; el.previousElementSibling.textContent = dayName(draft.d); } else el.value = draft.d; }
+  if (f === 'limit') { const t = el.value.trim(), c = cents(t); if (t && !c) { say('Type the limit as a number, like 5000'); el.value = S.limit ? exact(S.limit) : ''; return; } S.limit = c; keep(); el.value = c ? exact(c) : ''; }
+  if (f === 'file' && el.files[0]) { const s = read(await el.files[0].text().catch(() => '')); if (!s) say('That file isn’t a copy from Spent.'); else { change(`Opened a copy with ${s.items.length} ${s.items.length === 1 ? 'purchase' : 'purchases'}`, () => { S = s; }); render(); } }
+});
+addEventListener('keydown', (e) => {
+  const typing = e.target.matches?.('input');
+  if (typing) { if (e.key === 'Enter') e.target.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (view.v === 'amt') { const x = e.key === 'Backspace' ? 'del' : /^[0-9.]$/.test(e.key) ? e.key : ''; if (x) { e.preventDefault(); DO.key({ k: x }); } else if (e.key === 'Enter' && !e.target.closest?.('button')) saveItem(); }
+  if (e.key === 'Escape' && view.n) view.v === 'choose' ? DO.shut() : back();
+});
+
+/* keeping up with the phone */
+let size = '';
+addEventListener('resize', () => { const now = innerWidth + 'x' + innerHeight; if (now === size) return; size = now; if (view.v === 'month') drawMap(); if (view.v === 'amt') showAmount(); });
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { if (!document.activeElement?.matches('input')) render(); });
+addEventListener('storage', (e) => { if (e.key === KEY) { load(); if (!draft) render(); } });
+let day = today();
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (day !== today()) { day = today(); if (!draft && view.v !== 'set') render(); } });
+render(); document.fonts?.load('600 20px Outfit').then(() => { if (view.v === 'month') drawMap(); });
+if (broken) say('Your saved data couldn’t be read. It has been set aside, not deleted.');
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // Looks for a new version each time it's opened, and starts again with it when nothing is being typed.
+  const sw = navigator.serviceWorker; let had = !!sw.controller, newer = false;
+  const restart = () => { if (newer && !draft && view.v !== 'set') location.reload(); };
+  sw.addEventListener('controllerchange', () => { newer = had; had = true; restart(); });
+  sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) { restart(); r.update().catch(() => {}); } })).catch(() => {});
+}

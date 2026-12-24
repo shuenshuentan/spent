@@ -1,0 +1,67 @@
+"""python3 tools/smoke.py [folder for screenshots]
+Taps through the app like a person, on phones and an iPad, light and dark, with made-up spending. Needs playwright and Chrome."""
+import asyncio, sys, json, os, random, functools, threading, http.server, datetime as dt
+from playwright.async_api import async_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/spent-shots'; os.makedirs(OUT, exist_ok=True)
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=ROOT)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = f'http://127.0.0.1:{srv.server_port}/'; NOW = dt.datetime(2026, 12, 24, 9, 0)
+def seed():
+    random.seed(4); cats = [('c1','Eating out',34,9),('c2','Groceries',22,6),('c3','Home',13,1),('c4','Fun',10,3),('c5','Transport',7,12),('c6','Clothes',6,1),('c7','Health',5,1),('other','Other',2,2)]; it = []
+    for m in range(1, 13):
+        for i, (c, _, sh, n) in enumerate(cats):
+            for _k in range(n): it.append(dict(id=f'i{len(it)}', cat=c, c=int(sh*11000/n*random.uniform(.4, 1.6)), d=f'2026-{m:02d}-{random.randint(1, 24 if m == 12 else 28):02d}', n=random.choice(['', 'Lunch', 'Something with quite a long name']), t=len(it)))
+    return json.dumps(dict(v=1, cats=[dict(id=c, name=n, colour=i) for i, (c, n, _, _) in enumerate(cats)], items=it, limit=1200000))
+FIT = """()=>{const o=[],a=document.getElementById('app').getBoundingClientRect();
+ for(const e of document.querySelectorAll('#app button,#app h1,#app .big,#app label,#app .tile b,#app .tile strong')){if(e.closest('.sr'))continue;const r=e.getBoundingClientRect(),n=(e.className||e.tagName)+':'+e.textContent.trim().slice(0,20);
+  if(!r.width)continue;if(r.left<a.left-1||r.right>a.right+1)o.push('off side '+n);if(!e.closest('.scroll,.rows')&&(r.bottom>a.bottom+1||r.top<a.top-1))o.push('off end '+n);
+  if(e.scrollWidth>e.clientWidth+2&&!e.matches('h1,b,strong'))o.push('cut '+n)}
+ for(const t of document.querySelectorAll('.tile')){const r=t.getBoundingClientRect();for(const e of t.querySelectorAll('b,strong,.mini')){const q=document.createRange();q.selectNodeContents(e);const b=q.getBoundingClientRect();if(b.right>r.right+1||b.bottom>r.bottom+2)o.push('spills '+e.textContent)}}
+ return o}"""
+async def main():
+    bad = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        for name, w, h, dark in [('phone', 390, 760, 0), ('phone-dark', 390, 760, 1), ('small', 320, 548, 0), ('ipad', 820, 1100, 0)]:
+            c = await b.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True, color_scheme='dark' if dark else 'light', service_workers='block', device_scale_factor=2, timezone_id='Asia/Hong_Kong')
+            g = await c.new_page(); g.on('pageerror', lambda e: bad.append(f'{name} error {e}')); g.on('console', lambda m: bad.append(f'{name} {m.text}') if m.type == 'error' else None); await g.clock.set_fixed_time(NOW)
+            step = 0
+            async def snap(label):
+                nonlocal step
+                step += 1; await g.wait_for_timeout(420); f = await g.evaluate(FIT); bad.extend(f'{name}/{label}: {x}' for x in f); await g.screenshot(path=f'{OUT}/{name}-{step:02d}-{label}.png')
+            tap = lambda s: g.locator(s).first.click()
+            store = lambda: g.evaluate("JSON.parse(localStorage.getItem('spent-v1'))")
+            def want(ok, what): (None if ok else bad.append(f'{name}: {what}'))
+            await g.goto(URL); await snap('empty')
+            # the first purchase, with a note, then undo and add again
+            async def add(cat, keys, note=''):
+                await tap('.add'); await tap(f'.row:has-text("{cat}")')
+                for k in keys: await tap(f'[data-k="{k}"]')
+                if note: await g.fill('.note', note)
+            await tap('.add'); await snap('choose'); await tap('.row:has-text("Fun")'); await snap('amount-empty'); await tap('.save'); want('Type an amount' in await g.inner_text('#say'), 'no message for an empty amount')
+            for k in '88.5': await tap(f'[data-k="{k}"]')
+            await g.fill('.note', 'Cinema <b>'); await snap('amount'); await tap('.save'); await snap('one'); want((await store())['items'][0]['c'] == 8850, 'wrong amount saved'); want(await g.inner_text('.head .big') == '88.50', 'wrong total')
+            await tap('#say button'); await g.wait_for_timeout(100); want(not (await store())['items'], 'undo failed')
+            await add('Fun', '88.5', 'Cinema'); await tap('.save'); await g.wait_for_timeout(200); await tap('.tile'); await snap('one-cat'); await tap('.item'); await g.wait_for_timeout(200); await tap('[data-k="del"]'); await tap('[data-k="del"]'); await tap('.back .under'); await tap('.row:has-text("Health")'); await g.fill('input[type=date]', '2026-11-30'); await snap('edit'); await tap('.save'); await g.wait_for_timeout(300)
+            i = (await store())['items'][0]; want((i['c'], i['cat'], i['d']) == (8800, 'c7', '2026-11-30'), f'edit saved {i}'); want(await g.evaluate('history.state.v') in ('cat', 'month'), 'edit went somewhere odd')
+            # a full year
+            await g.evaluate('s=>localStorage.setItem("spent-v1",s)', seed()); await g.goto(URL); await snap('month')
+            want(await g.locator('.tile').count() == 8, 'blocks missing'); await tap('.tile'); await snap('cat'); await g.go_back(); await g.wait_for_timeout(200); want(await g.evaluate('history.state.v') == 'month', 'back from category')
+            await tap('[data-by="-1"]'); await snap('november'); want('November' in await g.inner_text('h1'), 'month step'); await tap('.nav [data-a=month]')
+            await tap('.nav [data-a=year]'); await snap('year'); await tap('.strip [aria-label=Fun]'); await g.wait_for_timeout(400); await tap('[data-a=bar][data-i="7"]'); await snap('year-fun'); await tap('[data-a=openmonth]'); await g.wait_for_timeout(150); want('August' in await g.inner_text('h1'), 'open month'); await tap('.nav [data-a=month]')
+            await tap('[data-a=set]'); await snap('settings'); await g.fill('[data-f=limit]', '8000'); await g.keyboard.press('Enter'); await g.wait_for_timeout(80); want((await store())['limit'] == 800000, 'limit')
+            await tap('[data-a=kind]:not([data-id])'); await g.fill('.note', 'Pets'); await tap('[aria-label=Lime]'); await snap('new-category'); await tap('.save'); await g.wait_for_timeout(250); want([x['name'] for x in (await store())['cats']][-2:] == ['Pets', 'Other'], 'new category')
+            await tap('[data-a=kind][data-id=c6]'); await tap('.del'); await tap('.del'); await g.wait_for_timeout(250); s = await store(); want(len(s['cats']) == 8 and not [x for x in s['items'] if x['cat'] == 'c6'] and len(s['items']) == 420, 'delete category moved its purchases')
+            await tap('#say button'); await g.wait_for_timeout(100); want([x for x in (await store())['items'] if x['cat'] == 'c6'], 'undo delete category')
+            await g.locator('input[type=file]').set_input_files({'name': 'x.json', 'mimeType': 'application/json', 'buffer': b'{"nope":1}'}); await g.wait_for_timeout(150); want('isn’t a copy' in await g.inner_text('#say') and len((await store())['items']) == 420, 'bad file refused')
+            await g.locator('input[type=file]').set_input_files({'name': 'x.json', 'mimeType': 'application/json', 'buffer': json.dumps(dict(json.loads(seed()), items=json.loads(seed())['items'][:3])).encode()}); await g.wait_for_timeout(150); want(len((await store())['items']) == 3, 'opened copy'); await tap('#say button'); await g.wait_for_timeout(100); want(len((await store())['items']) == 420, 'undo copy')
+            await tap('[data-a=back]'); await snap('over-limit')
+            # back button in the middle of adding, and reloading there
+            await add('Home', '1234567.89'); await snap('huge'); await g.go_back(); await g.wait_for_timeout(200); want(await g.evaluate('history.state.v') == 'month' and len((await store())['items']) == 420, 'leaving Add'); await tap('.add'); await g.reload(); await g.wait_for_timeout(200); want(await g.locator('.map').count() == 1, 'reload while adding')
+            await g.evaluate("localStorage.setItem('spent-v1','{broken')"); await g.reload(); await g.wait_for_timeout(200); want(await g.evaluate("localStorage.getItem('spent-v1-unreadable')") == '{broken', 'broken data set aside')
+            await c.close()
+        # offline
+        c = await b.new_context(viewport=dict(width=390, height=760)); g = await c.new_page(); await g.goto(URL.replace('127.0.0.1', 'localhost')); await g.evaluate('navigator.serviceWorker.ready'); await g.wait_for_timeout(500); await g.reload(); await c.set_offline(True); await g.reload(); await g.wait_for_timeout(300); (None if await g.locator('.nav').count() else bad.append('offline')); await b.close()
+    print('\n'.join(bad) or 'all good'); sys.exit(bool(bad))
+asyncio.run(main())

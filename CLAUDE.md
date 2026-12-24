@@ -1,0 +1,12 @@
+# Notes for working on Spent
+
+- This repo is public. Never commit names, real amounts or anything else personal. Screenshots and tests use made-up numbers.
+- The look: big blocks of flat colour, crisp corners (4px), thin gaps, huge numbers in Outfit, and one thing per screen. No pill shapes, no rows of small boxes, no gradients or shadows. The owner turned those down.
+- A category's colour fills the whole screen whenever that category is open.
+- It must not look like Us, Fit Check, Lift Log, Margins or Hotel Mamá.
+- Never scold about spending. "320 over" is enough.
+- Amounts are whole cents. No currency sign.
+- Saved data must survive every update: keep the `spent-v1` key and the shapes in `fresh()`. `read()` checks everything that comes in. The category with id `other` always exists.
+- Any new colour needs an ink that reads on it at 4.5 to 1 in both light and dark.
+- Bump `VERSION` in both `sw.js` and `app.js` on every change, and run `node tools/test.mjs` and `python3 tools/smoke.py` before shipping.
+- The logo is four blocks (`icons/icon.svg`), with no gaps between them.
