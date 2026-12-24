@@ -2,11 +2,11 @@
 
 A phone app for seeing where your money goes, in blocks of colour.
 
-- **Month:** every category is a block, and a bigger block means you spent more. The big ones show how the month went, week by week. Tap one to open it.
+- **Month:** every category is a block, and a bigger block means you spent more. The big ones show how the month went, week by week. Tap one to open it. The list button shows every purchase instead, day by day.
 - **Add:** tap what it was for, type the amount, save. You can add a note, change the date, or say it was paid in another currency and see the rate.
-- **Year:** one bar for each month. Tap a colour to see just that category, or a bar to see that month.
+- **Year:** one bar for each month. Tap a colour to see just that category, or a bar to see that month. The button at the top splits each bar into its categories.
 - **Changing things:** open a category and tap a purchase to change its amount, description, category, date or currency.
-- **Settings:** the cash you have (it goes down as you add purchases), a monthly limit, whether to show the currency, your categories and their colours, and a way to save a copy of everything.
+- **Settings:** the cash you have (it goes down as you add purchases), a monthly limit, which currencies the month's total is shown in, your categories and their colours, and a way to save a copy of everything.
 
 Bright by day, dark when the phone is in dark mode. Works offline. Plain HTML, CSS and JavaScript with no build step.
 

@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 7;
+const VERSION = 8;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -9,6 +9,8 @@ const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch {
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const today = () => dayKey(new Date());
 const currency = () => get('spent-currency') !== 'off'; // a choice for this device, so it isn't synced
+const ALSO = 4, also = () => (get('spent-also') || '').split(',').filter((x) => Object.hasOwn(MONEY, x)).slice(0, ALSO); // other currencies the Month total is shown in, on this device
+const listed = () => get('spent-month') === 'list', mixed = () => get('spent-year') === 'mix'; // which way Month and Year were last shown on this device
 const signed = (c, f) => (c < 0 ? '-' : '') + f(c);
 const thisMonth = () => monthOf(today());
 
@@ -33,7 +35,7 @@ const say = (text, undo) => {
 const change = (text, fn) => { const was = JSON.stringify(S); fn(); keep(); if (text) say(text, was); };
 
 /* where you are. Month and Year swap in place; everything else goes one step deeper, so swiping back works. */
-let listAt = {}, view = { v: 'month', n: 0 }, draft = null, after = null, sure = false;
+let listAt = null, view = { v: 'month', n: 0 }, draft = null, after = null, sure = false;
 history.replaceState(view, '');
 const go = (next, { swap = false, from = null } = {}) => {
   const n = swap ? view.n : view.n + 1; view = { ...next, n }; sure = false; quiet();
@@ -46,7 +48,7 @@ addEventListener('popstate', (e) => {
   view = e.state?.v ? e.state : { v: 'month', n: 0 }; sure = false;
   if (after) { view = { ...after, n: view.n }; history.replaceState(view, ''); after = null; }
   if ((['choose', 'amt', 'kind', 'money'].includes(view.v) && !draft) || (view.v === 'cat' && !S.cats.some((c) => c.id === view.id))) { view = { v: 'month', n: view.n }; history.replaceState(view, ''); }
-  render(null, true); if (view.v === 'cat' && listAt.id === view.id) app.querySelector('.scroll').scrollTop = listAt.y;
+  render(null, true); if (listAt && listAt.v === view.v && listAt.id === view.id && listAt.m === view.m) { const el = app.querySelector('.scroll'); if (el) el.scrollTop = listAt.y; listAt = null; }
 });
 
 /* drawing */
@@ -55,11 +57,18 @@ const ICON = {
   next: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M10 4L19 13L10 22"/></svg>',
   shut: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 4L22 22M22 4L4 22"/></svg>',
   set: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 8H12M20 8H23M3 18H6M14 18H23"/><circle cx="16" cy="8" r="3.4"/><circle cx="10" cy="18" r="3.4"/></svg>',
+  list: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 6H23M3 13H23M3 20H23"/></svg>',
+  blocks: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 3H23V23H3ZM14 3V23M14 13H23"/></svg>',
+  bars: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M5 23V11M13 23V3M21 23V15"/></svg>',
+  mix: '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 3H22V23H4ZM4 9H22M4 17H22"/></svg>',
   del: '<svg viewBox="0 0 36 30" aria-hidden="true"><path d="M12 4H32V26H12L3 15ZM18 11L26 19M26 11L18 19"/></svg>'
 };
 const btn = (a, label, icon, more = '') => `<button type="button" class="ic" data-a="${a}" aria-label="${label}" ${more}>${ICON[icon]}</button>`;
+// both arrows keep their place even when one has nowhere to go, so nothing jumps while stepping
+const arrows = (a, what, older, newer) => { const gap = '<span class="ic"></span>'; return older || newer ? (older ? btn(a, what + ' before', 'back', 'data-by="-1"') : gap) + (newer ? btn(a, what + ' after', 'next', 'data-by="1"') : gap) : ''; };
 const nav = (on) => `<nav class="nav" aria-label="Screens"><button type="button" data-a="month" ${on === 'month' ? 'aria-current="page"' : ''}>Month</button><button type="button" data-a="year" ${on === 'year' ? 'aria-current="page"' : ''}>Year</button><button type="button" class="add" data-a="add">Add</button></nav>`;
 const monthName = (m) => MONTHS[+m.slice(5) - 1] + (m.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + m.slice(0, 4));
+const sumOf = (v) => v.reduce((a, b) => a + b, 0);
 const dayName = (d) => {
   const t = new Date(), y = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1);
   return d === dayKey(t) ? 'Today' : d === dayKey(y) ? 'Yesterday' : +d.slice(8) + ' ' + MONTHS[+d.slice(5, 7) - 1].slice(0, 3) + (d.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + d.slice(0, 4));
@@ -80,14 +89,20 @@ const drawMap = () => {
   box.innerHTML = blocks(byCat(S, m), r.width, r.height).map((b) => tile(b, m, z)).join('');
 };
 
+// every purchase in a month, day by day
+const ledger = (m) => {
+  const by = {}; inMonth(S, m).forEach((i) => (by[i.d] ||= []).push(i)); const days = Object.entries(by).sort(([a], [b]) => b.localeCompare(a));
+  return `<div class="scroll ledger">${days.map(([d, it]) => `<h2><span>${dayName(d)}</span>${it.length > 1 ? `<span>${exact(sum(it))}</span>` : ''}</h2>${it.sort((a, b) => b.t - a.t).map((i) => { const c = cat(i.cat); return `<button type="button" class="buy ${k(c)}" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${esc(c.name)}, ${exact(i.c)}, ${dayName(d)}"><span>${esc(i.n || c.name)}${i.n || i.f ? `<small>${i.n ? esc(c.name) : ''}${i.n && i.f ? ', ' : ''}${i.f ? exact(i.f.a) + ' ' + i.f.k : ''}</small>` : ''}</span><b>${exact(i.c)}</b></button>`; }).join('')}`).join('')}</div>`;
+};
+
 const SCREENS = {
   month() {
     const m = view.m || thisMonth(), now = thisMonth(), total = sum(inMonth(S, m)), left = S.limit - total, cash = m === now ? cashNow(S) : null;
     const older = S.items.some((i) => monthOf(i.d) < m), newer = m < now || S.items.some((i) => monthOf(i.d) > m);
     const side = S.limit ? (left < 0 ? whole(-left) + ' over' : whole(left) + (m < now ? ' under' : ' left')) : get('spent-seen-limit') ? '' : 'Set a limit';
-    return `<section class="v mon"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${older ? btn('step', 'Month before', 'back', 'data-by="-1"') : ''}${newer ? btn('step', 'Month after', 'next', 'data-by="1"') : ''}${btn('set', 'Settings', 'set')}</div>
-<div class="sumline ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div></header>
-${total ? '<div class="map"></div>' : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}
+    return `<section class="v mon"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${arrows('step', 'Month', older, newer)}${listed() ? btn('monthview', 'Show blocks', 'blocks') : btn('monthview', 'Show a list of every purchase', 'list')}${btn('set', 'Settings', 'set')}</div>
+<div class="sumline ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div>${total && also().length ? `<div class="also" aria-label="The same total in other currencies">${also().map((x) => `<span>${whole(Math.round(total / rateFor(S, x)))} ${x}</span>`).join('')}</div>` : ''}</header>
+${total ? (listed() ? ledger(m) : '<div class="map"></div>') : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}
 ${nav('month')}</section>`;
   },
   cat() {
@@ -117,24 +132,32 @@ ${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><
     return `<section class="v flood slim ${k(cat(draft.cat))}"><header class="ask"><h1 tabindex="-1">Paid in</h1>${btn('unmoney', 'Close', 'shut')}</header><div class="scroll">${[HOME, ...used, ...Object.keys(MONEY).filter((x) => !used.includes(x))].map((x) => `<button type="button" class="line" data-a="paidin" data-k="${x}" ${x === on ? 'aria-current="true"' : ''}><span>${x === HOME ? 'Hong Kong dollar' : MONEY[x][0]}</span><b>${x}</b></button>`).join('')}</div></section>`;
   },
   year() {
-    const y = view.y || today().slice(0, 4), c = view.cat && S.cats.find((x) => x.id === view.cat), v = yearBars(S, y, c?.id), top = Math.max(1, ...v), all = v.reduce((a, b) => a + b, 0), s = view.sel ?? -1;
+    const y = view.y || today().slice(0, 4), c = view.cat && S.cats.find((x) => x.id === view.cat), v = yearBars(S, y, c?.id), top = Math.max(1, ...v), all = sumOf(v), s = view.sel ?? -1;
     const older = S.items.some((i) => i.d.slice(0, 4) < y), newer = y < today().slice(0, 4) || S.items.some((i) => i.d.slice(0, 4) > y);
+    const mix = !c && mixed(), by = mix ? S.cats.map((x) => ({ x, v: yearBars(S, y, x.id) })) : [];
     const m = s < 0 ? '' : y + '-' + String(s + 1).padStart(2, '0');
-    return `<section class="v year ${c ? 'flood ' + k(c) : ''}"><header class="head"><div class="top"><h1 tabindex="-1">${c ? esc(c.name) : 'Everything'} in ${s < 0 ? y : MONTHS[s]}</h1>${older ? btn('ystep', 'Year before', 'back', 'data-by="-1"') : ''}${newer ? btn('ystep', 'Year after', 'next', 'data-by="1"') : ''}</div>
+    return `<section class="v year ${c ? 'flood ' + k(c) : ''}"><header class="head"><div class="top"><h1 tabindex="-1">${c ? esc(c.name) : 'Everything'} in ${s < 0 ? y : MONTHS[s]}</h1>${arrows('ystep', 'Year', older, newer)}${mix ? btn('yearview', 'Show plain bars', 'bars') : btn('yearview', 'Show the categories in each month', 'mix')}</div>
 <div class="big" style="--n:${whole(s < 0 ? all : v[s]).length}">${whole(s < 0 ? all : v[s])}</div>${s < 0 ? `<p style="min-height:44px">${all ? 'About ' + whole(all / monthsCounted(S, y, today())) + ' a month' : 'Nothing yet'}</p>` : `<button type="button" class="under" style="min-height:44px" data-a="openmonth" data-m="${m}">Open ${MONTHS[s]}</button>`}</header>
-<div class="bars" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 && s !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"><i style="height:calc((100% - 32px)*${(x / top).toFixed(3)})"></i>${MONTHS[i][0]}</button>`).join('')}</div>
-<div class="strip" role="group" aria-label="Show one category">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><i></i></button>`).join('')}</div>${nav('year')}</section>`;
+<div class="bars" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 && s !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"><i class="${mix ? 'mix' : ''}" style="height:calc((100% - 32px)*${(x / top).toFixed(3)})">${by.filter((b) => b.v[i]).map((b) => `<span class="${k(b.x)}" style="flex-grow:${b.v[i]}"></span>`).join('')}</i>${MONTHS[i][0]}</button>`).join('')}</div>
+${mix ? `<div class="legend" role="group" aria-label="Show one category">${by.map(({ x, v: w }) => { const t = whole(s < 0 ? sumOf(w) : w[s]); return `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-label="${esc(x.name)}, ${t}"><span>${esc(x.name)}</span><b>${t}</b></button>`; }).join('')}</div>` : `<div class="strip" role="group" aria-label="Show one category">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><i></i></button>`).join('')}</div>`}${nav('year')}</section>`;
   },
   set() {
     const n = S.items.length, cash = cashNow(S), last = get('spent-copy');
     return `<section class="v"><header class="ask"><h1 tabindex="-1">Settings</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set two"><div>
 <label class="line"><span>Cash you have now</span><input data-f="cash" inputmode="decimal" autocomplete="off" placeholder="None" value="${cash === null ? '' : signed(cash, exact)}" enterkeyhint="done"></label><p>Goes down with each purchase you add from now on. When money comes in, type the new total.</p>
 <label class="line"><span>Monthly limit</span><input data-f="limit" inputmode="decimal" autocomplete="off" placeholder="None" value="${S.limit ? exact(S.limit) : ''}" enterkeyhint="done"></label><p>Shows how much you have left. Leave it empty for no limit.</p>
-<button type="button" class="line" data-a="currency" aria-pressed="${currency()}"><span class="under">Show ${HOME} on the Month screen</span><span>${currency() ? 'On' : 'Off'}</span></button></div>
+<button type="button" class="line" data-a="shown"><span class="under">Currencies</span><span>${[currency() ? HOME : '', ...also()].filter(Boolean).join(', ') || 'None'}</span></button></div>
 <div class="kinds"><h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}</div>
 <div><h2>Your data</h2><button type="button" class="line" data-a="sync"><span class="under">Sync iPhone and iPad</span><span>${sync.link() ? 'On' : 'Off'}</span></button><p>${sync.link() ? 'Your devices share a copy that only your sync code can open.' : 'Everything stays on this device and nowhere else. If you lose it or clear Safari’s website data, it’s gone.'} Save a copy now and then.</p>
 <button type="button" class="line" data-a="copy"><span class="under">Save a copy</span><span>${last ? 'Last: ' + dayName(last) : n + (n === 1 ? ' purchase' : ' purchases')}</span></button>
 <label class="line"><span class="under">Open a copy or a file of purchases</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></div></section>`;
+  },
+  shown() {
+    const on = also();
+    return `<section class="v slim"><header class="ask"><h1 tabindex="-1">Currencies</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">
+<button type="button" class="line" data-a="currency" aria-pressed="${currency()}"><span class="under">Show ${HOME} next to the total</span><span>${currency() ? 'On' : 'Off'}</span></button>
+<h2>Also show the total in</h2><p style="padding-bottom:10px">Pick up to ${ALSO}. Each one uses the rate from your last purchase in it, or a built-in rate if there isn’t one, so it’s a guide.</p>
+${Object.keys(MONEY).map((x) => `<button type="button" class="line money" data-a="showin" data-k="${x}" aria-pressed="${on.includes(x)}"><span>${MONEY[x][0]}</span><span>at ${rateText(rateFor(S, x))}</span><b>${x}</b></button>`).join('')}</div></section>`;
   },
   sync() {
     const l = sync.link();
@@ -174,7 +197,7 @@ function render(from = null, moved = false) {
   const v = app.firstElementChild;
   if (view.v === 'month') drawMap();
   if (view.v === 'amt') showAmount();
-  if (keepScroll) app.querySelector('.scroll').scrollTop = keepScroll;
+  if (keepScroll && app.querySelector('.scroll')) app.querySelector('.scroll').scrollTop = keepScroll;
   if (was?.length) { const is = [...app.querySelectorAll('.bars i')], h = is.map((i) => i.style.height); is.forEach((i, n) => { i.style.height = was[n] + 'px'; }); v.offsetHeight; is.forEach((i, n) => { i.style.height = h[n]; }); }
   if (from) { const a = app.getBoundingClientRect(), s = v.style; s.setProperty('--t', from.top - a.top + 'px'); s.setProperty('--l', from.left - a.left + 'px'); s.setProperty('--r', a.right - from.right + 'px'); s.setProperty('--b', a.bottom - from.bottom + 'px'); v.classList.add('grow'); }
   const paint = getComputedStyle(v).backgroundColor; document.body.style.setProperty('--page', paint); document.querySelector('meta[name=theme-color]').content = paint;
@@ -225,13 +248,15 @@ const DO = {
   openmonth: (d) => go({ v: 'month', m: d.m === thisMonth() ? undefined : d.m }, { swap: true }),
   bar: (d) => { view = { ...view, sel: view.sel === +d.i ? undefined : +d.i }; history.replaceState(view, ''); render(); },
   only: (d) => { view = { ...view, cat: view.cat === d.id ? undefined : d.id }; history.replaceState(view, ''); render(); },
+  monthview: () => { put('spent-month', listed() ? 'blocks' : 'list'); render(); },
+  yearview: () => { put('spent-year', !view.cat && mixed() ? 'bars' : 'mix'); view = { ...view, cat: undefined }; history.replaceState(view, ''); render(); },
   add: () => { draft = { t: '', n: '', d: view.v === 'month' && view.m ? view.m + '-01' : today(), cat: null, edit: null, f: null, on: 't' }; go({ v: 'choose' }); },
   pick: (d, el) => { draft.cat = d.id; go({ v: 'amt' }, { swap: true, from: el.getBoundingClientRect() }); },
   rechoose: () => go({ v: 'choose' }, { swap: true }),
   shut: () => { if (draft?.edit) go({ v: 'amt' }, { swap: true }); else { draft = null; back(); } },
   back: () => back(),
   cat: (d, el) => go({ v: 'cat', id: d.id, m: view.m }, { from: el.getBoundingClientRect() }),
-  edit: (d) => { const i = S.items.find((x) => x.id === d.id); if (!i) return; listAt = { id: view.id, y: app.querySelector('.scroll')?.scrollTop || 0 }; draft = { t: plain(i.c), n: i.n, d: i.d, cat: i.cat, edit: i.id, f: i.f ? { k: i.f.k, a: plain(i.f.a), r: i.c / i.f.a } : null, on: 't' }; go({ v: 'amt' }); },
+  edit: (d) => { const i = S.items.find((x) => x.id === d.id); if (!i) return; listAt = { v: view.v, id: view.id, m: view.m, y: app.querySelector('.scroll')?.scrollTop || 0 }; draft = { t: plain(i.c), n: i.n, d: i.d, cat: i.cat, edit: i.id, f: i.f ? { k: i.f.k, a: plain(i.f.a), r: i.c / i.f.a } : null, on: 't' }; go({ v: 'amt' }); },
   key: (d) => { if (draft.on === 'f') draft.f.a = press(draft.f.a, d.k); else draft.t = press(draft.t, d.k); inStep(); showAmount(); },
   other: () => { draft.on = draft.on === 'f' ? 't' : 'f'; showAmount(); },
   money: () => go({ v: 'money' }, { swap: true }),
@@ -250,6 +275,8 @@ const DO = {
   set: () => { put('spent-seen-limit', '1'); go({ v: 'set' }); },
   sync: () => go({ v: 'sync' }),
   currency: () => { put('spent-currency', currency() ? 'off' : 'on'); render(); },
+  shown: () => go({ v: 'shown' }),
+  showin: ({ k: x }) => { const on = also(); if (!on.includes(x) && on.length >= ALSO) { say(`That’s ${ALSO} already. Tap one to take it off first.`); return; } put('spent-also', (on.includes(x) ? on.filter((y) => y !== x) : [...on, x]).join(',')); render(); },
   syncstart: () => connect(sync.newCode(), false),
   syncjoin: () => { const c = sync.tidy(typedCode); if (c) connect(c, true); else say('That code isn’t complete. It has 24 letters and numbers.'); },
   copycode: async () => { try { await navigator.clipboard.writeText(sync.spaced(sync.link().code)); say('Copied'); } catch { say('Press and hold the code to copy it'); } },
@@ -299,12 +326,12 @@ addEventListener('keydown', (e) => {
 });
 
 /* keeping up with the phone */
-let size = '';
-addEventListener('resize', () => { const now = innerWidth + 'x' + innerHeight; if (now === size) return; size = now; if (view.v === 'month') drawMap(); if (view.v === 'amt') showAmount(); });
+let size = app.clientWidth + 'x' + app.clientHeight; // turning the iPad, or resizing its window
+new ResizeObserver(() => { const now = app.clientWidth + 'x' + app.clientHeight; if (now === size) return; size = now; if (view.v === 'month') drawMap(); if (view.v === 'amt') showAmount(); }).observe(app);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { if (!document.activeElement?.matches('input')) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { load(); if (!draft) render(); } });
 let day = today();
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; syncNow(); if (day !== today()) { day = today(); if (!draft && !['set', 'sync'].includes(view.v)) render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; syncNow(); if (day !== today()) { day = today(); if (!draft && !['set', 'sync', 'shown'].includes(view.v)) render(); } });
 render(); document.fonts?.load('600 20px Outfit').then(() => { if (view.v === 'month') drawMap(); });
 addEventListener('online', () => syncNow()); setInterval(() => { if (!document.hidden) syncNow(); }, 20000); syncNow();
 if (broken) say('Your saved data couldn’t be read. It has been set aside, not deleted.');
