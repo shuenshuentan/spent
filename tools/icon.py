@@ -2,10 +2,11 @@
 corner is how round the ends are, from 0 (sharp) to 4.7 (fully round). Needs shapely, Pillow and Chrome."""
 import os, subprocess, sys, tempfile
 from PIL import Image
+from shapely.affinity import scale
 from shapely.geometry import LineString
 from shapely.ops import unary_union
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CORNER, W = 2, 9.8
+CORNER, W, SIZE = 1.2, 9.8, 0.74
 T, P, B, A = '#F4512C', '#EE7DB0', '#2F55E6', '#F0A202'
 S = [(67.2, 31), (63.8, 26), (58.4, 23), (51, 23), (41.6, 23), (34.8, 28.4), (34.8, 36.2), (34.8, 44.6), (42, 47.2), (51, 50), (60.4, 52.9), (67.6, 55.8), (67.6, 64.2), (67.6, 71.8), (60.6, 77), (51, 77), (43.6, 77), (37.8, 74), (34.2, 68.6)]
 def curve(p, n=60):
@@ -15,7 +16,8 @@ def curve(p, n=60):
     return out
 def path(r):
     soft = lambda g: g.buffer(-r, 24).buffer(r, 24) if r else g
-    g = unary_union([soft(LineString(curve(S)).buffer(W / 2, cap_style='flat')), soft(LineString([(51, 10.5), (51, 89.5)]).buffer(W / 2, cap_style='flat'))]).simplify(0.01)
+    g = unary_union([soft(LineString(curve(S)).buffer(W / 2, cap_style='flat')), soft(LineString([(51, 10.5), (51, 89.5)]).buffer(W / 2, cap_style='flat'))])
+    g = scale(g, SIZE, SIZE, origin=(51, 50)).simplify(0.008)
     return ''.join('M' + 'L'.join(f'{x:.2f} {y:.2f}' for x, y in q.coords[:-1]) + 'Z' for h in getattr(g, 'geoms', [g]) for q in [h.exterior, *h.interiors])
 def four(a, b, c, d): return f'<path fill="{a}" d="M0 0H62.2V62.2H0z"/><path fill="{b}" d="M62 0H100V62.2H62z"/><path fill="{c}" d="M0 62H38.2V100H0z"/><path fill="{d}" d="M38 62H100V100H38z"/>'
 def svg(r=CORNER, i='s'): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="{i}"><path clip-rule="evenodd" d="{path(r)}"/></clipPath>{four(T, P, B, A)}<g clip-path="url(#{i})">{four(P, T, A, B)}</g></svg>'
