@@ -30,4 +30,7 @@ const file = JSON.stringify({ v: 1, add: true, cats: [{ id: 'c1', name: 'Eating 
 const one = merge(fx, file); assert.deepEqual([one.added, one.had, one.s.items.length, one.s.cats.at(-2).name, one.s.items.at(-1).cat], [2, 1, 4, '?', 'unsure']);
 const two = merge(one.s, file); assert.deepEqual([two.added, two.s.cats.length], [0, 9]);
 assert.equal(merge(fx, JSON.stringify(fx)), null); assert.equal(merge(fx, '{'), null);
+// cash goes down with later purchases only
+const m1 = { ...fresh(), cash: { c: 10000, d: '2026-03-05', t: 100 } }; m1.items.push(...[['2026-03-04', 200, 1], ['2026-03-05', 50, 2], ['2026-03-05', 150, 4], ['2026-03-06', 1, 8]].map(([d, t, c], i) => ({ id: 'm' + i, cat: 'c1', c, d, n: '', t })));
+assert.equal(L.cashNow(m1), 9988); assert.equal(L.cashNow(fresh()), null); assert.deepEqual(read(JSON.stringify(m1)), m1); assert.equal(read({ ...m1, cash: { c: 'x' } }).cash, undefined);
 console.log('all good');

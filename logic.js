@@ -37,6 +37,9 @@ export const press = (t, k) => {
 };
 
 export const sum = (items) => items.reduce((a, i) => a + i.c, 0);
+// Cash is what you said you had (c), on which day (d) and when (t). It goes down with purchases from later days, and with ones
+// added later that same day. Older purchases, like a file of last month's, were already paid for and don't touch it.
+export const cashNow = (s) => s.cash ? s.cash.c - sum(s.items.filter((i) => i.d > s.cash.d || (i.d === s.cash.d && i.t > s.cash.t))) : null;
 export const inMonth = (s, m, cat) => s.items.filter((i) => monthOf(i.d) === m && (!cat || i.cat === cat));
 export const byCat = (s, m) => s.cats.map((cat) => ({ cat, c: sum(inMonth(s, m, cat.id)) }));
 export const weeks = (s, m, cat) => {
@@ -86,7 +89,7 @@ export const read = (raw) => {
     let id = /^[a-z0-9]{1,24}$/.test(i.id) ? i.id : 'r' + items.length; while (ids.has(id)) id += 'x'; ids.add(id);
     items.push({ id, cat: seen.has(i.cat) ? i.cat : 'other', c: i.c, d: String(i.d), n: typeof i.n === 'string' ? i.n.slice(0, 60) : '', t: Number.isFinite(i.t) ? i.t : 0, ...(i.f && Object.hasOwn(MONEY, i.f.k) && Number.isInteger(i.f.a) && i.f.a > 0 && i.f.a < 1e9 ? { f: { k: i.f.k, a: i.f.a } } : {}) });
   }
-  return { v: 1, cats, items, limit: Number.isInteger(o.limit) && o.limit > 0 ? o.limit : 0 };
+  return { v: 1, cats, items, limit: Number.isInteger(o.limit) && o.limit > 0 ? o.limit : 0, ...(o.cash && Number.isInteger(o.cash.c) && Math.abs(o.cash.c) < 1e9 && isDay(String(o.cash.d)) && Number.isFinite(o.cash.t) ? { cash: { c: o.cash.c, d: String(o.cash.d), t: o.cash.t } } : {}) };
 };
 
 // Adds a file of purchases (one marked add: true) to what's already there. Opening it twice adds nothing twice, and anything

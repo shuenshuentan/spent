@@ -1,12 +1,13 @@
-import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge } from './logic.js';
+import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
 
-const VERSION = 4;
+const VERSION = 5;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const today = () => dayKey(new Date());
+const signed = (c, f) => (c < 0 ? '-' : '') + f(c);
 const thisMonth = () => monthOf(today());
 
 /* saved data */
@@ -77,11 +78,11 @@ const drawMap = () => {
 
 const SCREENS = {
   month() {
-    const m = view.m || thisMonth(), now = thisMonth(), total = sum(inMonth(S, m)), left = S.limit - total;
+    const m = view.m || thisMonth(), now = thisMonth(), total = sum(inMonth(S, m)), left = S.limit - total, cash = m === now ? cashNow(S) : null;
     const older = S.items.some((i) => monthOf(i.d) < m), newer = m < now || S.items.some((i) => monthOf(i.d) > m);
     const side = S.limit ? (left < 0 ? whole(-left) + ' over' : whole(left) + (m < now ? ' under' : ' left')) : get('spent-seen-limit') ? '' : 'Set a limit';
     return `<section class="v"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${older ? btn('step', 'Month before', 'back', 'data-by="-1"') : ''}${newer ? btn('step', 'Month after', 'next', 'data-by="1"') : ''}${btn('set', 'Settings', 'set')}</div>
-<div class="sumline"><div class="big">${whole(total)}</div>${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></header>
+<div class="sumline"><div class="big">${whole(total)}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div></header>
 ${total ? '<div class="map"></div>' : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}
 ${nav('month')}</section>`;
   },
@@ -121,8 +122,9 @@ ${t ? '<p class="tip">Tap one to change anything about it.</p>' : ''}${it.map((i
 <div class="strip" role="group" aria-label="Show one category">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><i></i></button>`).join('')}</div>${nav('year')}</section>`;
   },
   set() {
-    const n = S.items.length, last = get('spent-copy');
+    const n = S.items.length, cash = cashNow(S), last = get('spent-copy');
     return `<section class="v"><header class="ask"><h1 tabindex="-1">Settings</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">
+<label class="line"><span>Cash you have now</span><input data-f="cash" inputmode="decimal" autocomplete="off" placeholder="None" value="${cash === null ? '' : signed(cash, exact)}" enterkeyhint="done"></label><p>Goes down with each purchase you add from now on. When money comes in, type the new total.</p>
 <label class="line"><span>Monthly limit</span><input data-f="limit" inputmode="decimal" autocomplete="off" placeholder="None" value="${S.limit ? exact(S.limit) : ''}" enterkeyhint="done"></label><p>Shows how much you have left. Leave it empty for no limit.</p>
 <h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}
 <h2>Your data</h2><p>Everything stays on this phone and nowhere else. If you lose the phone or clear Safari’s website data, it’s gone, so save a copy now and then.</p>
@@ -230,6 +232,11 @@ app.addEventListener('change', async (e) => {
   const el = e.target, f = el.dataset.f;
   if (f === 'd') { if (el.value) { draft.d = el.value; el.previousElementSibling.textContent = dayName(draft.d); } else el.value = draft.d; }
   if (f === 'limit') { const t = el.value.trim(), c = cents(t); if (t && !c) { say('Type the limit as a number, like 5000'); el.value = S.limit ? exact(S.limit) : ''; return; } S.limit = c; keep(); el.value = c ? exact(c) : ''; }
+  if (f === 'cash') {
+    const t = el.value.trim(), was = cashNow(S), c = cents(t), ok = /^\d/.test(t) && (c || !+t.replace(/,/g, ''));
+    if (t && !ok) { say('Type your cash as a number, like 5000'); el.value = was === null ? '' : signed(was, exact); return; }
+    if (t) S.cash = { c, d: today(), t: Date.now() }; else delete S.cash; keep(); el.value = t ? exact(c) : '';
+  }
   if (f === 'file' && el.files[0]) { const raw = await el.files[0].text().catch(() => ''), m = merge(S, raw); if (m) { el.value = ''; if (!m.added) { say('You already have everything in that file'); return; } change(`Added ${m.added} ${m.added === 1 ? 'purchase' : 'purchases'}` + (m.had ? `. Left out ${m.had} you already had` : ''), () => { S = m.s; }); render(); return; } const s = read(raw); if (!s) say('That file isn’t a copy from Spent.'); else { change(`Opened a copy with ${s.items.length} ${s.items.length === 1 ? 'purchase' : 'purchases'}`, () => { S = s; }); render(); } }
 });
 addEventListener('keydown', (e) => {
