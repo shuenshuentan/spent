@@ -13,6 +13,7 @@
 - The tab you're on is the page's own colour (white by day) and the other one is grey. The owner found it confusing the other way round.
 - Swiping sideways on Month changes the month: the next month is drawn beside this one, follows the finger and settles at the finger's speed. The owner asked for it to feel fluid, so nothing may jump or wait for a redraw. Touches that start at the far left edge are left to iOS, which uses them to go back.
 - Month can be blocks or a list of every purchase, and Year can be plain bars or the categories in each month. Each device remembers its own choice (`spent-month`, `spent-year`).
+- Select (for changing several purchases) sits in the header beside the total, and sticks to the top on a category's page, so it's in reach however far the list is scrolled.
 - A colour another category uses isn't offered when adding or changing a category.
 - Any new colour needs an ink that reads on it at 4.5 to 1 in both light and dark.
 - Bump `VERSION` in both `sw.js` and `app.js` on every change, and run `node tools/test.mjs` `python3 tools/smoke.py` `python3 tools/sizes.py` (real iPhone and iPad sizes) and `python3 tools/sync.py` before shipping.

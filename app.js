@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 11;
+const VERSION = 12;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -95,15 +95,15 @@ const drawMap = (box = app.querySelector('.map'), m = view.m || thisMonth(), r =
   box.innerHTML = blocks(byCat(S, m), r.width, r.height).map((b) => tile(b, m, z)).join('');
 };
 
-// the line above a list that starts picking, a tick for each row, and the bar that changes what's picked
-const pickLine = (text, n) => `<div class="pickline"><span>${text}</span><button type="button" class="under" data-a="${picking() ? 'pickall' : 'select'}">${picking() ? (picked.ids.size < n ? 'Select all' : 'Select none') : 'Select'}</button></div>`;
+// the button that starts picking (it stays in sight while the list scrolls), a tick for each row, and the bar that changes what's picked
+const pickButton = (n, look) => `<button type="button" class="${look}" data-a="${picking() ? 'pickall' : 'select'}">${picking() ? (picked.ids.size < n ? 'Select all' : 'Select none') : 'Select'}</button>`;
 const rowDoes = (i) => picking() ? `data-a="tick" aria-pressed="${picked.ids.has(i.id)}"` : 'data-a="edit"';
 const tick = () => picking() ? '<svg class="tick" viewBox="0 0 26 26" aria-hidden="true"><path d="M6 13.5L11 18.5L20 8"/></svg>' : '';
 const pickBar = () => { const n = pickedItems().length; return `<div class="nav picks"><button type="button" data-a="unselect">Cancel</button><button type="button" class="add" data-a="move" ${n ? '' : 'disabled'}>${n ? `Change category<small>${n} selected</small>` : 'Tap the ones to change'}</button></div>`; };
 // every purchase in a month, day by day
 const ledger = (m) => {
   const by = {}; inMonth(S, m).forEach((i) => (by[i.d] ||= []).push(i)); const days = Object.entries(by).sort(([a], [b]) => b.localeCompare(a));
-  return `<div class="scroll ledger">${pickLine('', inMonth(S, m).length)}${days.map(([d, it]) => `<h2><span>${dayName(d)}</span>${it.length > 1 ? `<span>${exact(sum(it))}</span>` : ''}</h2>${it.sort((a, b) => b.t - a.t).map((i) => { const c = cat(i.cat); return `<button type="button" class="buy ${k(c)}" ${rowDoes(i)} data-id="${i.id}" aria-label="${picking() ? '' : 'Change '}${esc(i.n || c.name)}, ${esc(c.name)}, ${exact(i.c)}, ${dayName(d)}"><span>${esc(i.n || c.name)}${i.n || i.f ? `<small>${i.n ? esc(c.name) : ''}${i.n && i.f ? ', ' : ''}${i.f ? exact(i.f.a) + ' ' + i.f.k : ''}</small>` : ''}</span><b>${exact(i.c)}</b>${tick()}</button>`; }).join('')}`).join('')}</div>`;
+  return `<div class="scroll ledger">${days.map(([d, it]) => `<h2><span>${dayName(d)}</span>${it.length > 1 ? `<span>${exact(sum(it))}</span>` : ''}</h2>${it.sort((a, b) => b.t - a.t).map((i) => { const c = cat(i.cat); return `<button type="button" class="buy ${k(c)}" ${rowDoes(i)} data-id="${i.id}" aria-label="${picking() ? '' : 'Change '}${esc(i.n || c.name)}, ${esc(c.name)}, ${exact(i.c)}, ${dayName(d)}"><span>${esc(i.n || c.name)}${i.n || i.f ? `<small>${i.n ? esc(c.name) : ''}${i.n && i.f ? ', ' : ''}${i.f ? exact(i.f.a) + ' ' + i.f.k : ''}</small>` : ''}</span><b>${exact(i.c)}</b>${tick()}</button>`; }).join('')}`).join('')}</div>`;
 };
 
 // Month in two parts, so a swipe can hold two months side by side: the total on top, and the blocks or the list
@@ -112,7 +112,7 @@ const monthHead = (m) => {
   const older = S.items.some((i) => monthOf(i.d) < m), newer = m < now || S.items.some((i) => monthOf(i.d) > m);
   const side = S.limit ? (left < 0 ? whole(-left) + ' over' : whole(left) + (m < now ? ' under' : ' left')) : get('spent-seen-limit') ? '' : 'Set a limit';
   return `<header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${arrows('step', 'Month', older, newer)}${listed() ? btn('monthview', 'Show blocks', 'blocks') : btn('monthview', 'Show a list of every purchase', 'list')}${btn('set', 'Settings', 'set')}</div>
-<div class="sumline ${S.cash ? 'cash' : ''} ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div>${total && also().length ? `<div class="also" aria-label="The same total in other currencies">${also().map((x) => `<span>${whole(Math.round(total / rateFor(S, x)))} ${x}</span>`).join('')}</div>` : ''}</header>`;
+<div class="sumline ${S.cash ? (S.limit && listed() ? 'cash three' : 'cash') : ''} ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}${listed() && total ? pickButton(inMonth(S, m).length, 'link under') : ''}</div></div>${total && also().length ? `<div class="also" aria-label="The same total in other currencies">${also().map((x) => `<span>${whole(Math.round(total / rateFor(S, x)))} ${x}</span>`).join('')}</div>` : ''}</header>`;
 };
 const monthPage = (m) => {
   const total = sum(inMonth(S, m));
@@ -129,7 +129,7 @@ ${picking() ? pickBar() : nav('month')}</section>`; },
     return `<section class="v flood cat ${k(c)}"><div class="scroll pad"><div class="sum"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div>
 <h1 class="name" tabindex="-1">${esc(c.name)}</h1><div class="big" style="--n:${whole(t).length}">${whole(t)}</div><p>${t ? (share < 1 ? 'Less than 1' : share) + '% of what you spent in ' + monthName(m) : 'Nothing in ' + monthName(m)}</p>
 ${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><i style="height:calc((100% - 60px)*${(x.c / top).toFixed(3)})"></i><span>${x.name}</span></div>`).join('')}</div>` : ''}</div>
-<div class="list">${t ? pickLine(picking() ? '' : 'Tap one to change it.', it.length) : ''}${it.map((i) => `<button type="button" class="item" ${rowDoes(i)} data-id="${i.id}" aria-label="${picking() ? '' : 'Change '}${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}${i.f ? `<small>${exact(i.f.a)} ${i.f.k} at ${rateText(i.c / i.f.a)}</small>` : ''}</span><b>${exact(i.c)}</b>${tick()}</button>`).join('')}</div></div>${picking() ? pickBar() : ''}</section>`;
+<div class="list">${t ? `<div class="pickline"><span>${picking() ? '' : 'Tap one to change it.'}</span>${pickButton(it.length, 'under')}</div>` : ''}${it.map((i) => `<button type="button" class="item" ${rowDoes(i)} data-id="${i.id}" aria-label="${picking() ? '' : 'Change '}${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}${i.f ? `<small>${exact(i.f.a)} ${i.f.k} at ${rateText(i.c / i.f.a)}</small>` : ''}</span><b>${exact(i.c)}</b>${tick()}</button>`).join('')}</div></div>${picking() ? pickBar() : ''}</section>`;
   },
   choose() {
     return `<section class="v"><header class="ask"><h1 tabindex="-1">What was it for?</h1>${btn('shut', 'Close', 'shut')}</header><div class="rows">${S.cats.map((c) => `<button type="button" class="row ${k(c)}" data-a="pick" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div></section>`;

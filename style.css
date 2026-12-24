@@ -45,7 +45,7 @@ h1:focus{outline:none}
 .mini i{flex:1;background:currentColor;opacity:.2;border-radius:2px;min-height:3px}
 .ledger h2{display:flex;justify-content:space-between;padding:20px 20px 8px;font-size:18px;line-height:24px}.ledger h2:first-child{padding-top:6px}
 .pickline{display:flex;align-items:center;justify-content:space-between;min-height:44px}.pickline button{min-height:44px;padding-left:20px}
-.ledger .pickline{padding:0 20px;margin-bottom:-44px;position:relative;font-size:18px}.ledger .pickline+h2{align-items:center;padding-top:0;padding-bottom:0;padding-right:130px;height:44px}
+.pickline{position:sticky;top:0;background:var(--c);z-index:1}
 .tick{width:28px;height:28px;flex:none;border:3px solid currentColor;border-radius:4px;fill:none;stroke:none;stroke-width:4}
 [aria-pressed=true]>.tick{background:var(--i);stroke:var(--c)}
 .nav.picks{grid-template-columns:1fr 2fr}.picks .add{line-height:1.15}.picks small{display:block;font-size:.8em;font-weight:500}.picks .add:disabled{background:var(--soft);color:var(--dim);cursor:default}
@@ -54,7 +54,7 @@ h1:focus{outline:none}
 /* a sideways swipe changes the month, and the page slides under the total and the tabs */
 .mon,.mon *{touch-action:pan-y pinch-zoom}.mon .head,.mon .nav{position:relative;z-index:1;background:var(--bg)}
 .beside{position:absolute!important;grid-area:auto!important;margin:0!important;pointer-events:none}.beside,.moving{will-change:transform}
-.sumline.cash{min-height:60px}
+.sumline.cash{min-height:60px}.sumline.three{min-height:90px}
 .empty{flex:1;padding:0 20px 24px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px}
 .empty p{font-size:34px;line-height:1.15;letter-spacing:-.02em}
 .empty small{font-size:19px;color:var(--dim)}
@@ -159,7 +159,7 @@ h1:focus{outline:none}
 .link{font-size:23px}.side .link:not(:only-child){min-height:38px}
 .also{font-size:25px;line-height:34px;gap:0 28px}.map{margin:0 2px}.top .ic{width:48px}
 .ledger h2{font-size:22px;line-height:28px;padding:26px 32px 10px}.buy{font-size:24px;min-height:72px;padding:10px 30px}.buy small{font-size:19px}
-.ledger .pickline{padding:0 32px;font-size:22px}.ledger .pickline+h2{padding-right:170px}
+
 .legend{grid-template-columns:repeat(4,1fr);margin:22px 32px 26px}.legend button{flex-direction:column;justify-content:center;align-items:flex-start;gap:0;min-height:72px;font-size:21px;line-height:1.25;padding:0 14px}.legend span{max-width:100%}
 .nav{font-size:24px}.nav button{height:calc(86px + env(safe-area-inset-bottom)*.7)}
 .empty{padding:0 32px 40px}.empty p{font-size:52px}.empty small{font-size:24px}
