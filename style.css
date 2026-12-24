@@ -53,7 +53,8 @@ h1:focus{outline:none}
 .buy:active{opacity:.75}.buy span{min-width:0;overflow-wrap:anywhere}.buy small{display:block;font-size:16px}.buy b{font-weight:600;flex:none;margin-left:auto}
 /* a sideways swipe changes the month, and the page slides under the total and the tabs */
 .mon,.mon *{touch-action:pan-y pinch-zoom}.mon .head,.mon .nav{position:relative;z-index:1;background:var(--bg)}
-.ghost{position:absolute!important;margin:0!important;pointer-events:none}
+.beside{position:absolute!important;grid-area:auto!important;margin:0!important;pointer-events:none}.beside,.moving{will-change:transform}
+.sumline.cash{min-height:60px}
 .empty{flex:1;padding:0 20px 24px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px}
 .empty p{font-size:34px;line-height:1.15;letter-spacing:-.02em}
 .empty small{font-size:19px;color:var(--dim)}

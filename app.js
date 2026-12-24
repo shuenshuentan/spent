@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 10;
+const VERSION = 11;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -90,8 +90,8 @@ const tile = (b, m, z) => {
   const left = h - 2 * p - fn * 1.2 - fa * 1.12, bars = room > 84 && left > 76, bh = Math.min(120 * z * z, left - 26), ws = bars ? weeks(S, m, b.cat.id) : [], top = Math.max(1, ...ws.map((x) => x.c));
   return `<button type="button" class="tile ${k(b.cat)}" data-a="cat" data-id="${b.cat.id}" aria-label="${esc(b.cat.name)}, ${exact(b.c)}" style="left:${(b.x + 1.5).toFixed(1)}px;top:${(b.y + 1.5).toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;padding:${p.toFixed(1)}px"><span>${fn ? `<b style="font-size:${fn.toFixed(1)}px">${esc(b.cat.name)}</b>` : ''}${fa ? `<strong style="font-size:${fa.toFixed(1)}px">${amount}</strong>` : ''}</span>${bars ? `<span class="mini" aria-hidden="true" style="height:${bh.toFixed(0)}px">${ws.map((x) => `<i style="height:${(x.c / top * 100).toFixed(1)}%"></i>`).join('')}</span>` : ''}</button>`;
 };
-const drawMap = () => {
-  const box = app.querySelector('.map'); if (!box) return; const m = view.m || thisMonth(), r = box.getBoundingClientRect(), z = Math.min(1.7, Math.max(1, Math.min(r.width, r.height) / 560));
+const drawMap = (box = app.querySelector('.map'), m = view.m || thisMonth(), r = box?.getBoundingClientRect()) => {
+  if (!box) return; const z = Math.min(1.7, Math.max(1, Math.min(r.width, r.height) / 560));
   box.innerHTML = blocks(byCat(S, m), r.width, r.height).map((b) => tile(b, m, z)).join('');
 };
 
@@ -106,16 +106,23 @@ const ledger = (m) => {
   return `<div class="scroll ledger">${pickLine('', inMonth(S, m).length)}${days.map(([d, it]) => `<h2><span>${dayName(d)}</span>${it.length > 1 ? `<span>${exact(sum(it))}</span>` : ''}</h2>${it.sort((a, b) => b.t - a.t).map((i) => { const c = cat(i.cat); return `<button type="button" class="buy ${k(c)}" ${rowDoes(i)} data-id="${i.id}" aria-label="${picking() ? '' : 'Change '}${esc(i.n || c.name)}, ${esc(c.name)}, ${exact(i.c)}, ${dayName(d)}"><span>${esc(i.n || c.name)}${i.n || i.f ? `<small>${i.n ? esc(c.name) : ''}${i.n && i.f ? ', ' : ''}${i.f ? exact(i.f.a) + ' ' + i.f.k : ''}</small>` : ''}</span><b>${exact(i.c)}</b>${tick()}</button>`; }).join('')}`).join('')}</div>`;
 };
 
+// Month in two parts, so a swipe can hold two months side by side: the total on top, and the blocks or the list
+const monthHead = (m) => {
+  const now = thisMonth(), total = sum(inMonth(S, m)), left = S.limit - total, cash = m === now ? cashNow(S) : null;
+  const older = S.items.some((i) => monthOf(i.d) < m), newer = m < now || S.items.some((i) => monthOf(i.d) > m);
+  const side = S.limit ? (left < 0 ? whole(-left) + ' over' : whole(left) + (m < now ? ' under' : ' left')) : get('spent-seen-limit') ? '' : 'Set a limit';
+  return `<header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${arrows('step', 'Month', older, newer)}${listed() ? btn('monthview', 'Show blocks', 'blocks') : btn('monthview', 'Show a list of every purchase', 'list')}${btn('set', 'Settings', 'set')}</div>
+<div class="sumline ${S.cash ? 'cash' : ''} ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div>${total && also().length ? `<div class="also" aria-label="The same total in other currencies">${also().map((x) => `<span>${whole(Math.round(total / rateFor(S, x)))} ${x}</span>`).join('')}</div>` : ''}</header>`;
+};
+const monthPage = (m) => {
+  const total = sum(inMonth(S, m));
+  return `${total ? (listed() ? ledger(m) : '<div class="map"></div>') : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}`;
+};
+
 const SCREENS = {
-  month() {
-    const m = view.m || thisMonth(), now = thisMonth(), total = sum(inMonth(S, m)), left = S.limit - total, cash = m === now ? cashNow(S) : null;
-    const older = S.items.some((i) => monthOf(i.d) < m), newer = m < now || S.items.some((i) => monthOf(i.d) > m);
-    const side = S.limit ? (left < 0 ? whole(-left) + ' over' : whole(left) + (m < now ? ' under' : ' left')) : get('spent-seen-limit') ? '' : 'Set a limit';
-    return `<section class="v mon"><header class="head"><div class="top"><h1 tabindex="-1">Spent in ${monthName(m)}</h1>${arrows('step', 'Month', older, newer)}${listed() ? btn('monthview', 'Show blocks', 'blocks') : btn('monthview', 'Show a list of every purchase', 'list')}${btn('set', 'Settings', 'set')}</div>
-<div class="sumline ${currency() ? 'cur' : ''}"><div class="big" style="--n:${whole(total).length}">${whole(total)}${currency() ? ` <small>${HOME}</small>` : ''}</div><div class="side">${cash === null ? '' : `<button type="button" class="link" data-a="set">${signed(cash, whole)} cash</button>`}${side ? `<button type="button" class="link ${S.limit ? '' : 'under'}" data-a="set">${side}</button>` : ''}</div></div>${total && also().length ? `<div class="also" aria-label="The same total in other currencies">${also().map((x) => `<span>${whole(Math.round(total / rateFor(S, x)))} ${x}</span>`).join('')}</div>` : ''}</header>
-${total ? (listed() ? ledger(m) : '<div class="map"></div>') : `<div class="empty"><p>${S.items.length ? 'Nothing spent here.' : 'Your first purchase fills this screen with colour.'}</p><small>${S.items.length ? 'Tap Add when that changes.' : 'Tap Add to put one in.'}</small></div>`}
-${picking() ? pickBar() : nav('month')}</section>`;
-  },
+  month() { const m = view.m || thisMonth(); return `<section class="v mon">${monthHead(m)}
+${monthPage(m)}
+${picking() ? pickBar() : nav('month')}</section>`; },
   cat() {
     const c = cat(view.id), m = view.m || thisMonth(), it = inMonth(S, m, c.id).sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t), t = sum(it), all = sum(inMonth(S, m)), ws = weeks(S, m, c.id), top = Math.max(1, ...ws.map((x) => x.c));
     const share = all ? Math.round(t / all * 100) : 0;
@@ -346,33 +353,68 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && view.n) view.v === 'choose' ? DO.shut() : view.v === 'money' ? DO.unmoney() : back();
 });
 
-/* swiping between months. The blocks or the list follow the finger; the far left edge is left to the phone's own swipe back. */
-let drag = null, swiped = -1000;
-const PAGE = '.map,.ledger,.empty', still = matchMedia('(prefers-reduced-motion:reduce)');
-const slide = (el, from, to) => el.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: still.matches ? 0 : 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
-const swipeTo = (by, x) => {
-  const old = app.querySelector(PAGE), w = old.offsetWidth, ghost = old.cloneNode(true), at = [old.offsetLeft, old.offsetTop, w, old.offsetHeight], y = old.scrollTop;
-  DO.step({ by });
-  ghost.inert = true; ghost.setAttribute('aria-hidden', 'true'); ghost.classList.add('ghost'); ['left', 'top', 'width', 'height'].forEach((s, i) => { ghost.style[s] = at[i] + 'px'; }); ghost.style.transform = '';
-  const page = app.querySelector(PAGE); page.after(ghost); ghost.scrollTop = y;
-  slide(ghost, x, -by * w).onfinish = () => ghost.remove(); slide(page, x + by * w, 0);
+/* swiping between months. The month next door sits right beside this one and both follow the finger; letting go carries on at the
+   speed of the swipe. A new swipe can start before the last one has settled. The far left edge is left to the phone's own swipe back. */
+let drag = null, settling = null, swiped = -1000;
+const PAGE = '.map,.ledger,.empty', still = matchMedia('(prefers-reduced-motion:reduce)'), GAP = 3;
+const put3d = (el, x) => { el.style.transform = `translate3d(${x}px,0,0)`; };
+const pageNow = () => app.querySelector('.mon :is(' + PAGE + '):not(.beside)');
+const besideIt = (page, by) => {
+  if (!app.querySelector(`[data-a=step][data-by="${by}"]`)) return null;
+  const m = addMonths(view.m || thisMonth(), by), hold = document.createElement('template'); hold.innerHTML = monthPage(m);
+  const el = hold.content.firstElementChild, size = page.getBoundingClientRect();
+  aside(el, page); if (el.matches('.map')) drawMap(el, m, size); page.after(el); return el;
 };
-const letGo = (e) => {
-  if (!drag || e.pointerId !== drag.id) return; const { el, on, x, by, t, x0 } = drag; drag = null; if (!on || !el.isConnected) return;
-  swiped = e.timeStamp; el.style.transform = '';
-  const far = Math.abs(e.clientX - x0), fast = far / Math.max(1, e.timeStamp - t) > 0.35;
-  if (e.type === 'pointerup' && by && (far > Math.min(120, el.offsetWidth * 0.25) || (fast && far > 30))) swipeTo(by, x); else slide(el, x, 0);
+const aside = (el, page) => { const [left, top, width, height] = [page.offsetLeft, page.offsetTop, page.offsetWidth, page.offsetHeight].map((n) => n + 'px'); Object.assign(el.style, { left, top, width, height }); el.classList.add('beside'); el.inert = true; }; // measured before it leaves the layout
+const clean = (page) => { app.querySelectorAll('.beside').forEach((x) => x.remove()); page.classList.remove('moving'); page.style.transform = ''; };
+const place3 = (d, x) => {
+  const by = x < 0 ? 1 : -1; if (x && !(by in d.next)) d.next[by] = besideIt(d.page, by);
+  if (x && !d.next[by]) { const w = d.w; x = -by * (1 - 1 / (Math.abs(x) * 0.5 / w + 1)) * w * 0.6; } // nothing that way: it pulls back like a rubber band
+  d.x = x; put3d(d.page, x); for (const b of [1, -1]) if (d.next[b]) put3d(d.next[b], x + b * d.w);
+};
+// Picks up where a moving page is, so a second swipe carries on from there without a jump.
+const grab = () => {
+  const page = pageNow(); let x = 0;
+  if (settling) { x = new DOMMatrixReadOnly(getComputedStyle(page).transform).m41; settling.forEach((a) => a.cancel()); settling = null; clean(page); }
+  page.classList.add('moving'); return { page, x };
+};
+const settle = (d, v) => {
+  // A second quick swipe while the first was still arriving means one month further, not just finishing the first.
+  const again = d.from && d.from * d.x > 0 && v * d.from < 0 && Math.abs(v) > 0.25, by = (d.x < 0) !== !!again ? 1 : -1;
+  if (again && !(by in d.next)) d.next[by] = besideIt(d.page, by);
+  const near = d.next[by], onward = -by * v; // onward: speed towards that month, in pixels a millisecond
+  const goes = near && (onward > 0.25 || (Math.abs(d.x) > Math.min(140, d.w * 0.28) && onward > -0.25)); let page = d.page, x = d.x;
+  if (goes) {
+    const m = addMonths(view.m || thisMonth(), by); view = { v: 'month', m: m === thisMonth() ? undefined : m, n: view.n }; history.replaceState(view, ''); quiet();
+    aside(page, page); page = near; page.classList.remove('beside'); page.classList.add('moving'); page.inert = false; ['left', 'top', 'width', 'height'].forEach((p) => { page.style[p] = ''; });
+    const hold = document.createElement('template'); hold.innerHTML = monthHead(view.m || thisMonth()); app.querySelector('.head').replaceWith(hold.content);
+    app.querySelectorAll('.head h1,.sumline,.also').forEach((el) => el.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })); x += by * d.w;
+  }
+  // The curve starts at the finger's speed and eases to a stop.
+  const far = Math.abs(x), speed = Math.max(0, x > 0 ? -v : v), time = still.matches || !far ? 0 : Math.max(200, Math.min(420, speed > 0.2 ? far / speed * 2.4 : 340)), first = Math.max(0.6, Math.min(3.6, speed * time / (far || 1)));
+  const how = { duration: time, easing: `cubic-bezier(.25,${(0.25 * first).toFixed(3)},.25,1)`, fill: 'both' }, all = [page, ...app.querySelectorAll('.beside')];
+  const at = new Map([[d.page, d.x], ...[1, -1].filter((b) => d.next[b]).map((b) => [d.next[b], d.x + b * d.w])]);
+  const run = settling = all.map((el) => el.animate([{ transform: `translate3d(${at.get(el)}px,0,0)` }, { transform: `translate3d(${at.get(el) - x}px,0,0)` }], how));
+  run[0].finished.then(() => { if (settling !== run) return; settling = null; run.forEach((a) => a.cancel()); if (!page.isConnected) return; clean(page); if (goes && page.matches('.map') && (page.offsetHeight !== d.h || page.offsetWidth !== d.pw)) drawMap(); }, () => {});
 };
 app.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary) { if (drag?.on && drag.el.isConnected) { drag.el.style.transform = ''; } drag = null; return; }
-  drag = view.v === 'month' && !picking() && e.pointerType !== 'mouse' && e.clientX > 24 ? { id: e.pointerId, x0: e.clientX, y0: e.clientY, t: e.timeStamp, el: app.querySelector(PAGE), on: false, x: 0, by: 0 } : null;
+  if (!e.isPrimary) return;
+  if (settling && !pageNow()) settling = null;
+  drag = view.v === 'month' && !picking() && e.pointerType !== 'mouse' && e.clientX > 24 ? { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, next: {}, x: 0, trail: [] } : null;
 });
 app.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
-  if (!drag.on) { if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { drag = null; return; } if (Math.abs(dx) < 10) return; drag.on = true; }
-  const by = dx < 0 ? 1 : -1, open = app.querySelector(`[data-a=step][data-by="${by}"]`);
-  drag.by = open ? by : 0; drag.x = open ? dx : dx * 0.2; drag.el.style.transform = `translateX(${drag.x}px)`;
+  if (!drag.on) {
+    if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) { drag = null; return; } if (Math.abs(dx) < 8) return;
+    const { page, x } = grab(); Object.assign(drag, { on: true, page, from: x, x0: e.clientX, w: page.offsetWidth + GAP, pw: page.offsetWidth, h: page.offsetHeight }); // counting from here, so nothing jumps
+  }
+  drag.trail.push([e.timeStamp, e.clientX]); while (drag.trail.length > 2 && e.timeStamp - drag.trail[0][0] > 90) drag.trail.shift();
+  place3(drag, Math.max(-drag.w, Math.min(drag.w, drag.from + e.clientX - drag.x0)));
 });
+const letGo = (e) => {
+  if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (!d.on || !d.page.isConnected) return; swiped = e.timeStamp;
+  const [a, b] = [d.trail[0], d.trail.at(-1)], v = e.type === 'pointerup' && b[0] > a[0] && e.timeStamp - b[0] < 80 ? (b[1] - a[1]) / (b[0] - a[0]) : 0; settle(d, v);
+};
 app.addEventListener('pointerup', letGo); app.addEventListener('pointercancel', letGo);
 app.addEventListener('click', (e) => { if (e.timeStamp - swiped < 350 && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
 

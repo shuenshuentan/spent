@@ -8,6 +8,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=ROOT)); threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{srv.server_port}/'; NOW = dt.datetime(2026, 12, 24, 9, 0)
 src = open(os.path.join(ROOT, 'tools/smoke.py')).read(); exec(src[src.index('def seed'):src.index('async def main')])  # the same spending and the same fit check
+PART = [x for x in os.environ.get('ONLY', '').split(',') if x]  # ONLY=iphone,ipad-11 runs just those
 def full():
     s = json.loads(seed()); s['cash'] = dict(c=1234567, d='2026-12-24', t=10**14); s['items'].append(dict(id='old', cat='c1', c=5000, d='2025-12-02', n='', t=1)); return json.dumps(s)
 # width, height, then what the status bar, right, home bar and left cover
@@ -25,6 +26,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
         for name, w, h, *safe in SIZES:
+            if PART and name not in PART: continue
             c = await b.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True, service_workers='block', timezone_id='Asia/Hong_Kong'); g = await c.new_page(); g.on('pageerror', lambda e: bad.append(f'{name} error {e}')); await g.clock.set_fixed_time(NOW)
             cdp = await c.new_cdp_session(g); inset = lambda s: cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': dict(zip(('top', 'right', 'bottom', 'left'), s))})
             await inset(safe); await g.goto(URL); await g.evaluate('s=>{localStorage.setItem("spent-v1",s);localStorage.setItem("spent-also","USD,CNY,JPY,GBP")}', full()); await g.reload()

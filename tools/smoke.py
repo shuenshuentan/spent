@@ -7,6 +7,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=ROOT)); threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{srv.server_port}/'; NOW = dt.datetime(2026, 12, 24, 9, 0)
+PART = [x for x in os.environ.get('ONLY', '').split(',') if x]  # ONLY=phone,ipad runs just those, so parts can run side by side
 def seed():
     random.seed(4); cats = [('c1','Eating out',34,9),('c2','Groceries',22,6),('c3','Home',13,1),('c4','Fun',10,3),('c5','Transport',7,12),('c6','Clothes',6,1),('c7','Health',5,1),('other','Other',2,2)]; it = []
     for m in range(1, 13):
@@ -24,6 +25,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
         for name, w, h, dark in [('phone', 390, 760, 0), ('phone-dark', 390, 760, 1), ('small', 320, 548, 0), ('ipad', 820, 1180, 0), ('ipad-side', 1180, 820, 0), ('ipad-side-dark', 1024, 768, 1), ('ipad-mini', 744, 1133, 0), ('ipad-mini-side', 1133, 744, 0), ('ipad-big-side', 1366, 1024, 0)]:
+            if PART and name not in PART: continue
             c = await b.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True, color_scheme='dark' if dark else 'light', service_workers='block', device_scale_factor=2, timezone_id='Asia/Hong_Kong')
             g = await c.new_page(); g.on('pageerror', lambda e: bad.append(f'{name} error {e}')); g.on('console', lambda m: bad.append(f'{name} {m.text}') if m.type == 'error' else None); await g.clock.set_fixed_time(NOW)
             step = 0
@@ -63,13 +65,22 @@ async def main():
             async def swipe(x, y, dx, dy=0, shot=''):
                 await cdp.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[dict(x=x, y=y)]))
                 for i in range(1, 9): await cdp.send('Input.dispatchTouchEvent', dict(type='touchMove', touchPoints=[dict(x=x + dx * i / 8, y=y + dy * i / 8)]))
-                if shot: await g.screenshot(path=f'{OUT}/{name}-{shot}.png')
+                if shot:
+                    q = await g.evaluate("['.beside','.moving'].map(s=>document.querySelector(s).getBoundingClientRect()).map(r=>[r.left,r.right,r.top,r.bottom])"); want(abs(q[1][0] - q[0][1] - 3) < 1.5 and abs(q[0][2] - q[1][2]) < 1 and abs(q[0][3] - q[1][3]) < 1, f'months side by side {q}'); await g.screenshot(path=f'{OUT}/{name}-{shot}.png')
                 await cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
-                if shot: await g.wait_for_timeout(60); await g.screenshot(path=f'{OUT}/{name}-{shot}-after.png')
+                if shot:
+                    await g.wait_for_timeout(60); q = await g.evaluate("['.beside','.moving:not(.beside)'].map(s=>document.querySelector(s)?.getBoundingClientRect()).map(r=>r&&[r.left,r.right,r.top,r.bottom])"); want(not all(q) or (abs(q[0][0] - q[1][1] - 3) < 1.5 and abs(q[0][2] - q[1][2]) < 1.5 and abs(q[0][3] - q[1][3]) < 1.5), f'still side by side after letting go {q}'); await g.screenshot(path=f'{OUT}/{name}-{shot}-after.png')
                 await g.wait_for_timeout(450)
             title = lambda: g.inner_text('h1'); mid = w * .6; low = h * .6
+            # two quick swipes in a row, the second before the first has settled
+            async def flick(x, dx, wait):
+                await cdp.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[dict(x=x, y=low)]))
+                for i in range(1, 6): await cdp.send('Input.dispatchTouchEvent', dict(type='touchMove', touchPoints=[dict(x=x + dx * i / 5, y=low)]))
+                await cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[])); await g.wait_for_timeout(wait)
+            await flick(mid, w * .25, 60); await flick(mid, w * .25, 700); want('October' in await title(), 'two quick swipes: ' + await title()); want(await g.locator('.beside,.moving').count() == 0 and await g.evaluate("!document.querySelector('.map').style.transform"), 'settled'); await snap('settled')
+            one = await g.evaluate("document.querySelector('.map').innerHTML"); await flick(mid, -w * .25, 60); await flick(mid, w * .25, 700); want('October' in await title() and one == await g.evaluate("document.querySelector('.map').innerHTML"), 'there and back'); await tap('.nav [data-a=month]')
             for look in ('blocks', 'list'):
-                await swipe(mid, low, w * .3, shot='swipe-' + look); want('November' in await title(), look + ' swipe back a month: ' + await title()); want(await g.locator('.ghost').count() == 0, 'old month left behind')
+                await swipe(mid, low, w * .3, shot='swipe-' + look); want('November' in await title(), look + ' swipe back a month: ' + await title()); want(await g.locator('.beside').count() == 0, 'old month left behind')
                 await swipe(mid, low, w * .3); want('October' in await title(), look + ' swipe again'); await swipe(mid, low, -w * .3); await swipe(mid, low, -w * .3); want('December' in await title(), look + ' swipe forward')
                 await swipe(mid, low, -w * .3); want('December' in await title(), look + ' nothing after this month'); await swipe(mid, low, 14); want('December' in await title(), look + ' a small nudge')
                 await swipe(8, low, w * .4); want('December' in await title(), look + ' the edge belongs to the phone'); await swipe(mid, low, 12, -h * .3); want('December' in await title() and await g.evaluate('history.state.v') == 'month', look + ' scrolling is not swiping')
