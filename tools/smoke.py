@@ -19,6 +19,7 @@ FIT = """()=>{const o=[],a=document.getElementById('app').getBoundingClientRect(
   if(!r.width)continue;if(r.left<a.left-1||r.right>a.right+1)o.push('off side '+n);if(!e.closest('.scroll,.rows,.legend')&&(r.bottom>a.bottom+1||r.top<a.top-1))o.push('off end '+n);
   if(e.scrollWidth>e.clientWidth+2&&!e.matches('h1,b,strong'))o.push('cut '+n)}
  for(const t of document.querySelectorAll('.tile')){const r=t.getBoundingClientRect();for(const e of t.querySelectorAll('b,strong,.mini')){const q=document.createRange();q.selectNodeContents(e);const b=q.getBoundingClientRect();if(b.right>r.right+1||b.bottom>r.bottom+2)o.push('spills '+e.textContent)}}
+ for(const e of document.querySelectorAll('html,body,body *'))if(getComputedStyle(e).touchAction==='auto')o.push('double tap zooms '+e.tagName+' '+e.className);
  return o}"""
 async def main():
     bad = []
@@ -93,6 +94,11 @@ async def main():
             await tap('.picks .add'); await snap('move'); await tap('[data-a=back]'); await g.wait_for_timeout(200); want(await g.locator('.buy[aria-pressed=true]').count() == 3, 'closing keeps what is picked'); await tap('.picks .add'); await tap('.row:has-text("Fun")'); await g.wait_for_timeout(250); await snap('moved')
             now = {x['id']: x['cat'] for x in (await store())['items']}; want(now == {**before, **{i: 'c4' for i in ids}} and await g.locator('.picks').count() == 0, 'changed only the picked ones'); await tap('#say button'); await g.wait_for_timeout(100); want({x['id']: x['cat'] for x in (await store())['items']} == before, 'undo several'); await tap('[data-a=monthview]')
             await tap('.tile'); await g.wait_for_timeout(400); await g.evaluate("document.querySelector('.scroll').scrollTop=9999"); await g.wait_for_timeout(50); want(await g.evaluate(r), 'Select in reach on a category'); await snap('cat-scrolled'); await tap('[data-a=select]'); await tap('[data-a=pickall]'); await snap('select-all'); n = await g.locator('.item').count(); want(await g.locator('.item[aria-pressed=true]').count() == n, 'select all'); await tap('.picks .add'); await tap('.row:has-text("Groceries")'); await g.wait_for_timeout(250); want(await g.locator('.item').count() == 0, 'all moved out'); await tap('#say button'); await g.wait_for_timeout(100); want(await g.locator('.item').count() == n, 'undo all'); await tap('[data-a=select]'); await tap('[data-a=unselect]'); want(await g.locator('.tick').count() == 0, 'cancel'); await tap('[data-a=back]'); await g.wait_for_timeout(200)
+            # tapping fast: every key counts, and a double tap on empty space is stopped
+            await tap('.add'); await tap('.row'); await g.wait_for_timeout(450); await g.evaluate("window.Z=[];addEventListener('touchend',e=>Z.push(e.defaultPrevented))"); q = await g.locator('[data-k="1"]').bounding_box(); e = await g.locator('.amt').bounding_box()
+            for p in (q, q, q, q, e, e):
+                at = [dict(x=p['x'] + p['width'] / 2, y=p['y'] + p['height'] / 2)]; await cdp.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=at)); await cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
+            await g.wait_for_timeout(100); want(await g.inner_text('.amt') == '1,111', 'fast keys: ' + await g.inner_text('.amt')); want(await g.evaluate('Z') == [False] * 5 + [True], f"double tap stopped {await g.evaluate('Z')}"); await g.go_back(); await g.wait_for_timeout(200)
             # the total in other currencies, four at most
             await tap('[data-a=set]'); await tap('[data-a=shown]')
             for x in ('USD', 'JPY', 'CNY', 'GBP', 'EUR'): await tap(f'[data-a=showin][data-k={x}]')

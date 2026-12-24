@@ -12,6 +12,7 @@
 - iPhone and iPad both matter. iPad (700px and wider) has its own rules at the end of `style.css`: full width upright. Anything on its side gets two halves, iPhones too. On a sideways iPad the blocks start 20px below the status bar, because iPadOS blurs what touches it. The settings button stays in its corner, and arrows keep their space.
 - The tab you're on is the page's own colour (white by day) and the other one is grey. The owner found it confusing the other way round.
 - Swiping sideways on Month changes the month: the next month is drawn beside this one, follows the finger and settles at the finger's speed. The owner asked for it to feel fluid, so nothing may jump or wait for a redraw. Touches that start at the far left edge are left to iOS, which uses them to go back.
+- Double tapping never zooms (`touch-action` on everything, plus a `touchend` guard). Pinching still does.
 - Month can be blocks or a list of every purchase, and Year can be plain bars or the categories in each month. Each device remembers its own choice (`spent-month`, `spent-year`).
 - The categories in each month are solid bars with no gaps, biggest at the bottom, over a sorted list with a bar and amount each (left panel on its side). The owner picked this over coloured tables, which felt heavy and cut names off.
 - Select (for changing several purchases) sits in the header beside the total, and sticks to the top on a category's page, so it's in reach however far the list is scrolled.

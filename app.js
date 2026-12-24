@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 13;
+const VERSION = 14;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -423,6 +423,14 @@ const letGo = (e) => {
 };
 app.addEventListener('pointerup', letGo); app.addEventListener('pointercancel', letGo);
 app.addEventListener('click', (e) => { if (e.timeStamp - swiped < 350 && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+/* no zooming on a double tap. style.css says so for everything; this also covers taps on empty space, where iOS doesn't always listen.
+   Things you can tap are left alone, so typing fast on the number keys still counts every tap. */
+let tapped = { t: -1000, x: 0, y: 0 };
+document.addEventListener('touchend', (e) => {
+  const p = e.changedTouches[0], twice = e.timeStamp - tapped.t < 350 && Math.hypot(p.clientX - tapped.x, p.clientY - tapped.y) < 40; tapped = { t: e.timeStamp, x: p.clientX, y: p.clientY };
+  if (twice && !e.touches.length && e.cancelable && !e.target.closest('button,input,label')) e.preventDefault();
+}, { passive: false });
 
 /* keeping up with the phone */
 let size = app.clientWidth + 'x' + app.clientHeight; // turning the iPad, or resizing its window
