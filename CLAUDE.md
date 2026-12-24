@@ -5,7 +5,8 @@
 - A category's colour fills the whole screen whenever that category is open.
 - It must not look like Us, Fit Check, Lift Log, Margins or Hotel Mamá.
 - Never scold about spending. "320 over" is enough.
-- Amounts are whole cents. No currency sign.
+- Amounts are whole cents. No currency sign. Totals are in HKD (`HOME`), and codes like USD only show on purchases paid in another currency (`f` on an item).
+- A file with `"add": true` is added to what is on the phone (`merge()`), anything else replaces it. Files with real purchases never go in this repo.
 - Saved data must survive every update: keep the `spent-v1` key and the shapes in `fresh()`. `read()` checks everything that comes in. The category with id `other` always exists.
 - Any new colour needs an ink that reads on it at 4.5 to 1 in both light and dark.
 - Bump `VERSION` in both `sw.js` and `app.js` on every change, and run `node tools/test.mjs` and `python3 tools/smoke.py` before shipping.

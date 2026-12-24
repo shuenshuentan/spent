@@ -1,6 +1,6 @@
-import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks } from './logic.js';
+import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge } from './logic.js';
 
-const VERSION = 3;
+const VERSION = 4;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -28,7 +28,7 @@ const say = (text, undo) => {
 const change = (text, fn) => { const was = JSON.stringify(S); fn(); keep(); if (text) say(text, was); };
 
 /* where you are. Month and Year swap in place; everything else goes one step deeper, so swiping back works. */
-let view = { v: 'month', n: 0 }, draft = null, after = null, sure = false;
+let listAt = {}, view = { v: 'month', n: 0 }, draft = null, after = null, sure = false;
 history.replaceState(view, '');
 const go = (next, { swap = false, from = null } = {}) => {
   const n = swap ? view.n : view.n + 1; view = { ...next, n }; sure = false; quiet();
@@ -40,8 +40,8 @@ const back = (then) => {
 addEventListener('popstate', (e) => {
   view = e.state?.v ? e.state : { v: 'month', n: 0 }; sure = false;
   if (after) { view = { ...after, n: view.n }; history.replaceState(view, ''); after = null; }
-  if ((['choose', 'amt', 'kind'].includes(view.v) && !draft) || (view.v === 'cat' && !S.cats.some((c) => c.id === view.id))) { view = { v: 'month', n: view.n }; history.replaceState(view, ''); }
-  render(null, true);
+  if ((['choose', 'amt', 'kind', 'money'].includes(view.v) && !draft) || (view.v === 'cat' && !S.cats.some((c) => c.id === view.id))) { view = { v: 'month', n: view.n }; history.replaceState(view, ''); }
+  render(null, true); if (view.v === 'cat' && listAt.id === view.id) app.querySelector('.scroll').scrollTop = listAt.y;
 });
 
 /* drawing */
@@ -91,7 +91,7 @@ ${nav('month')}</section>`;
     return `<section class="v flood cat ${k(c)}"><div class="scroll pad"><div class="bar">${btn('back', 'Back', 'back', 'style="margin-left:-11px"')}</div>
 <h1 class="name" tabindex="-1">${esc(c.name)}</h1><div class="big">${whole(t)}</div><p>${t ? (share < 1 ? 'Less than 1' : share) + '% of what you spent in ' + monthName(m) : 'Nothing in ' + monthName(m)}</p>
 ${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><i style="height:calc((100% - 60px)*${(x.c / top).toFixed(3)})"></i><span>${x.name}</span></div>`).join('')}</div>` : ''}
-${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}</span><b>${exact(i.c)}</b></button>`).join('')}</div></section>`;
+${t ? '<p class="tip">Tap one to change anything about it.</p>' : ''}${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.id}" aria-label="Change ${esc(i.n || c.name)}, ${exact(i.c)}, ${dayName(i.d)}"><span>${dayName(i.d)}</span><span>${esc(i.n || c.name)}${i.f ? `<small>${exact(i.f.a)} ${i.f.k} at ${rateText(i.c / i.f.a)}</small>` : ''}</span><b>${exact(i.c)}</b></button>`).join('')}</div></section>`;
   },
   choose() {
     return `<section class="v"><header class="ask"><h1 tabindex="-1">What was it for?</h1>${btn('shut', 'Close', 'shut')}</header><div class="rows">${S.cats.map((c) => `<button type="button" class="row ${k(c)}" data-a="pick" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div></section>`;
@@ -102,9 +102,14 @@ ${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.i
 <div class="bar"><div class="back">${btn(old ? 'back' : 'rechoose', old ? 'Back' : 'Choose another category', 'back')}<button type="button" class="${old ? 'under' : ''}" data-a="rechoose" style="min-height:48px" aria-label="${esc(c.name)}. Change category">${esc(c.name)}</button></div>
 <label class="date under"><span>${dayName(draft.d)}</span><input type="date" data-f="d" value="${draft.d}" required aria-label="Date"></label></div>
 <div class="amt big" aria-live="polite"></div>
+<div class="fx"></div>
 <input class="note" data-f="n" maxlength="60" value="${esc(draft.n)}" placeholder="What was it? (if you like)" aria-label="What was it?" autocomplete="off" enterkeyhint="done">
 <div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((x) => `<button type="button" data-a="key" data-k="${x}" ${x === 'del' ? 'aria-label="Delete"' : x === '.' ? 'aria-label="Point"' : ''}>${x === 'del' ? ICON.del : x}</button>`).join('')}</div>
 <button type="button" class="save" data-a="save">Save</button>${old ? '<button type="button" class="del under" data-a="drop">Delete this</button>' : ''}</section>`;
+  },
+  money() {
+    const used = [...new Set(S.items.filter((i) => i.f).sort((a, b) => b.d.localeCompare(a.d)).map((i) => i.f.k))], on = draft.f?.k || HOME;
+    return `<section class="v flood ${k(cat(draft.cat))}"><header class="ask"><h1 tabindex="-1">Paid in</h1>${btn('unmoney', 'Close', 'shut')}</header><div class="scroll">${[HOME, ...used, ...Object.keys(MONEY).filter((x) => !used.includes(x))].map((x) => `<button type="button" class="line" data-a="paidin" data-k="${x}" ${x === on ? 'aria-current="true"' : ''}><span>${x === HOME ? 'Hong Kong dollar' : MONEY[x][0]}</span><b>${x}</b></button>`).join('')}</div></section>`;
   },
   year() {
     const y = view.y || today().slice(0, 4), c = view.cat && S.cats.find((x) => x.id === view.cat), v = yearBars(S, y, c?.id), top = Math.max(1, ...v), all = v.reduce((a, b) => a + b, 0), s = view.sel ?? -1;
@@ -122,7 +127,7 @@ ${it.map((i) => `<button type="button" class="item" data-a="edit" data-id="${i.i
 <h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}
 <h2>Your data</h2><p>Everything stays on this phone and nowhere else. If you lose the phone or clear Safari’s website data, it’s gone, so save a copy now and then.</p>
 <button type="button" class="line" data-a="copy"><span class="under">Save a copy</span><span>${last ? 'Last: ' + dayName(last) : n + (n === 1 ? ' purchase' : ' purchases')}</span></button>
-<label class="line"><span class="under">Open a copy</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></section>`;
+<label class="line"><span class="under">Open a copy or a file of purchases</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></section>`;
   },
   kind() {
     const has = draft.id ? S.items.filter((i) => i.cat === draft.id).length : 0;
@@ -134,7 +139,16 @@ ${draft.id && draft.id !== 'other' ? `<button type="button" class="del under" da
   }
 };
 
-const showAmount = () => { const el = app.querySelector('.amt'); if (!el) return; const [a, b] = (draft.t || '0').split('.'), t = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b === undefined ? '' : '.' + b); el.textContent = t; const box = el.clientWidth || 340; el.style.fontSize = Math.min(172, el.clientHeight * 0.92, box / Math.max(0.5, wide(t, 600, -0.045))).toFixed(1) + 'px'; };
+const showAmount = () => { const el = app.querySelector('.amt'); if (!el) return; const f = draft.f, typed = draft.on === 'f' ? f.a : draft.t, [a, b] = (typed || '0').split('.'), t = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b === undefined ? '' : '.' + b); el.textContent = t; const box = el.clientWidth || 340; el.style.fontSize = Math.min(172, el.clientHeight * 0.92, box / Math.max(0.5, wide(t, 600, -0.045))).toFixed(1) + 'px';
+  // The currency being typed (tap to change it), the rate, and what that comes to in the other one (tap to type that instead).
+  const other = f && (draft.on === 'f' ? exact(cents(draft.t)) + ' ' + HOME : exact(cents(f.a)) + ' ' + f.k);
+  app.querySelector('.fx').innerHTML = `<button type="button" class="under" data-a="money" aria-label="Paid in ${draft.on === 'f' ? f.k : HOME}. Change currency">${draft.on === 'f' ? f.k : HOME}</button>${f ? `<span>${f.r ? 'at ' + rateText(f.r) : ''}</span><button type="button" class="under" data-a="other">${other}</button>` : ''}`;
+};
+// Keeps the two amounts in step after typing. held means the total is known, so a new foreign amount changes the rate and not the total.
+const inStep = () => {
+  const f = draft.f; if (!f) return; const a = cents(f.a), c = cents(draft.t);
+  if (draft.on === 'f' && !f.held) draft.t = plain(Math.min(Math.round(a * f.r), 999999999)); else { if (a && c) f.r = c / a; if (draft.on === 't') f.held = true; }
+};
 
 function render(from = null, moved = false) {
   const keepScroll = !moved && app.querySelector('.scroll')?.scrollTop, was = !moved && view.v === 'year' ? [...app.querySelectorAll('.bars i')].map((i) => i.offsetHeight) : null;
@@ -152,9 +166,9 @@ function render(from = null, moved = false) {
 /* what taps do */
 const saveItem = () => {
   const c = cents(draft.t); if (!c) { say('Type an amount first'); return; }
-  const { edit, cat: id, d } = draft, n = draft.n.trim();
+  const { edit, cat: id, d } = draft, n = draft.n.trim(), fa = draft.f ? cents(draft.f.a) : 0, f = fa ? { k: draft.f.k, a: fa } : undefined;
   const done = `${edit ? 'Changed to' : 'Added'} ${exact(c)} ${edit ? 'in' : 'to'} ${cat(id).name}`, was = JSON.stringify(S);
-  if (edit) Object.assign(S.items.find((i) => i.id === edit), { cat: id, c, d, n }); else S.items.push({ id: newId(), cat: id, c, d, n, t: Date.now() });
+  if (edit) Object.assign(S.items.find((i) => i.id === edit), { cat: id, c, d, n, f }); else S.items.push({ id: newId(), cat: id, c, d, n, t: Date.now(), f });
   keep(); draft = null; navigator.storage?.persist?.().catch(() => {});
   const m = monthOf(d); back(edit ? null : { v: 'month', m: m === thisMonth() ? undefined : m }); say(done, was);
 };
@@ -166,14 +180,26 @@ const DO = {
   openmonth: (d) => go({ v: 'month', m: d.m === thisMonth() ? undefined : d.m }, { swap: true }),
   bar: (d) => { view = { ...view, sel: view.sel === +d.i ? undefined : +d.i }; history.replaceState(view, ''); render(); },
   only: (d) => { view = { ...view, cat: view.cat === d.id ? undefined : d.id }; history.replaceState(view, ''); render(); },
-  add: () => { draft = { t: '', n: '', d: view.v === 'month' && view.m ? view.m + '-01' : today(), cat: null, edit: null }; go({ v: 'choose' }); },
+  add: () => { draft = { t: '', n: '', d: view.v === 'month' && view.m ? view.m + '-01' : today(), cat: null, edit: null, f: null, on: 't' }; go({ v: 'choose' }); },
   pick: (d, el) => { draft.cat = d.id; go({ v: 'amt' }, { swap: true, from: el.getBoundingClientRect() }); },
   rechoose: () => go({ v: 'choose' }, { swap: true }),
   shut: () => { if (draft?.edit) go({ v: 'amt' }, { swap: true }); else { draft = null; back(); } },
   back: () => back(),
   cat: (d, el) => go({ v: 'cat', id: d.id, m: view.m }, { from: el.getBoundingClientRect() }),
-  edit: (d) => { const i = S.items.find((x) => x.id === d.id); if (!i) return; draft = { t: exact(i.c).replace(/,/g, ''), n: i.n, d: i.d, cat: i.cat, edit: i.id }; go({ v: 'amt' }); },
-  key: (d) => { draft.t = press(draft.t, d.k); showAmount(); },
+  edit: (d) => { const i = S.items.find((x) => x.id === d.id); if (!i) return; listAt = { id: view.id, y: app.querySelector('.scroll')?.scrollTop || 0 }; draft = { t: plain(i.c), n: i.n, d: i.d, cat: i.cat, edit: i.id, f: i.f ? { k: i.f.k, a: plain(i.f.a), r: i.c / i.f.a } : null, on: 't' }; go({ v: 'amt' }); },
+  key: (d) => { if (draft.on === 'f') draft.f.a = press(draft.f.a, d.k); else draft.t = press(draft.t, d.k); inStep(); showAmount(); },
+  other: () => { draft.on = draft.on === 'f' ? 't' : 'f'; showAmount(); },
+  money: () => go({ v: 'money' }, { swap: true }),
+  unmoney: () => go({ v: 'amt' }, { swap: true }),
+  paidin: ({ k: code }) => {
+    const f = draft.f;
+    if (code === HOME) { if (f && !f.held && !draft.edit) draft.t = f.a; draft.f = null; draft.on = 't'; }
+    else if (f?.k !== code) {
+      // Something already saved keeps its total. Something new takes what was typed as the foreign amount.
+      const held = !!draft.edit || !!f?.held; draft.f = { k: code, a: f ? f.a : draft.edit ? '' : draft.t, r: held ? 0 : rateFor(S, code), held }; draft.on = 'f'; inStep();
+    }
+    go({ v: 'amt' }, { swap: true });
+  },
   save: saveItem,
   drop: () => { const id = draft.edit, was = JSON.stringify(S); S.items = S.items.filter((i) => i.id !== id); keep(); draft = null; back(); say('Deleted', was); },
   set: () => { put('spent-seen-limit', '1'); go({ v: 'set' }); },
@@ -204,14 +230,14 @@ app.addEventListener('change', async (e) => {
   const el = e.target, f = el.dataset.f;
   if (f === 'd') { if (el.value) { draft.d = el.value; el.previousElementSibling.textContent = dayName(draft.d); } else el.value = draft.d; }
   if (f === 'limit') { const t = el.value.trim(), c = cents(t); if (t && !c) { say('Type the limit as a number, like 5000'); el.value = S.limit ? exact(S.limit) : ''; return; } S.limit = c; keep(); el.value = c ? exact(c) : ''; }
-  if (f === 'file' && el.files[0]) { const s = read(await el.files[0].text().catch(() => '')); if (!s) say('That file isn’t a copy from Spent.'); else { change(`Opened a copy with ${s.items.length} ${s.items.length === 1 ? 'purchase' : 'purchases'}`, () => { S = s; }); render(); } }
+  if (f === 'file' && el.files[0]) { const raw = await el.files[0].text().catch(() => ''), m = merge(S, raw); if (m) { el.value = ''; if (!m.added) { say('You already have everything in that file'); return; } change(`Added ${m.added} ${m.added === 1 ? 'purchase' : 'purchases'}` + (m.had ? `. Left out ${m.had} you already had` : ''), () => { S = m.s; }); render(); return; } const s = read(raw); if (!s) say('That file isn’t a copy from Spent.'); else { change(`Opened a copy with ${s.items.length} ${s.items.length === 1 ? 'purchase' : 'purchases'}`, () => { S = s; }); render(); } }
 });
 addEventListener('keydown', (e) => {
   const typing = e.target.matches?.('input');
   if (typing) { if (e.key === 'Enter') e.target.blur(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (view.v === 'amt') { const x = e.key === 'Backspace' ? 'del' : /^[0-9.]$/.test(e.key) ? e.key : ''; if (x) { e.preventDefault(); DO.key({ k: x }); } else if (e.key === 'Enter' && !e.target.closest?.('button')) saveItem(); }
-  if (e.key === 'Escape' && view.n) view.v === 'choose' ? DO.shut() : back();
+  if (e.key === 'Escape' && view.n) view.v === 'choose' ? DO.shut() : view.v === 'money' ? DO.unmoney() : back();
 });
 
 /* keeping up with the phone */

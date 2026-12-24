@@ -5,7 +5,16 @@ export const COLOURS = 12, MAX_CATS = 12;
 const START = ['Eating out', 'Groceries', 'Home', 'Fun', 'Transport', 'Clothes', 'Health', 'Other'];
 
 // cats: colour is 0 to 11, a pair of colours in style.css. items: c is cents, d is YYYY-MM-DD, t is when it was added.
+// Something paid in another currency also has f: k is the currency and a is the amount in its cents. c is always what it came to in HOME.
 export const fresh = () => ({ v: 1, cats: START.map((name, i) => ({ id: name === 'Other' ? 'other' : 'c' + (i + 1), name, colour: i })), items: [], limit: 0 });
+
+// What 1 of each currency is in HKD, from the European Central Bank's rates on 23 December 2026 (TWD and MOP are close guesses).
+// Only a starting point: once something has been paid in a currency, the rate from that is used instead.
+export const HOME = 'HKD';
+export const MONEY = { USD: ['US dollar', 7.8371], CNY: ['Chinese yuan', 1.1692], JPY: ['Japanese yen', 0.04845], SGD: ['Singapore dollar', 6.0231], MYR: ['Malaysian ringgit', 1.8794], TWD: ['Taiwan dollar', 0.2367], KRW: ['Korean won', 0.005854], THB: ['Thai baht', 0.23023], EUR: ['Euro', 8.3685], GBP: ['British pound', 10.0018], AUD: ['Australian dollar', 5.0913], NZD: ['New Zealand dollar', 4.2116], CAD: ['Canadian dollar', 5.4497], CHF: ['Swiss franc', 9.048], MOP: ['Macau pataca', 0.9709], PHP: ['Philippine peso', 0.12201], IDR: ['Indonesian rupiah', 0.00042534], INR: ['Indian rupee', 0.084407] };
+export const rateFor = (s, code) => { const i = s.items.filter((x) => x.f?.k === code).sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t)[0]; return i ? i.c / i.f.a : MONEY[code][1]; };
+export const rateText = (r) => r >= 1 ? r.toFixed(4) : r.toFixed(Math.min(8, 3 - Math.floor(Math.log10(r))));
+export const plain = (c) => c ? exact(c).replace(/,/g, '') : '';
 
 export const pad = (n) => String(n).padStart(2, '0');
 export const dayKey = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -75,7 +84,26 @@ export const read = (raw) => {
   const ids = new Set(), items = [];
   for (const i of o.items) if (i && Number.isInteger(i.c) && i.c > 0 && i.c < 1e9 && isDay(String(i.d))) {
     let id = /^[a-z0-9]{1,24}$/.test(i.id) ? i.id : 'r' + items.length; while (ids.has(id)) id += 'x'; ids.add(id);
-    items.push({ id, cat: seen.has(i.cat) ? i.cat : 'other', c: i.c, d: String(i.d), n: typeof i.n === 'string' ? i.n.slice(0, 60) : '', t: Number.isFinite(i.t) ? i.t : 0 });
+    items.push({ id, cat: seen.has(i.cat) ? i.cat : 'other', c: i.c, d: String(i.d), n: typeof i.n === 'string' ? i.n.slice(0, 60) : '', t: Number.isFinite(i.t) ? i.t : 0, ...(i.f && Object.hasOwn(MONEY, i.f.k) && Number.isInteger(i.f.a) && i.f.a > 0 && i.f.a < 1e9 ? { f: { k: i.f.k, a: i.f.a } } : {}) });
   }
   return { v: 1, cats, items, limit: Number.isInteger(o.limit) && o.limit > 0 ? o.limit : 0 };
+};
+
+// Adds a file of purchases (one marked add: true) to what's already there. Opening it twice adds nothing twice, and anything
+// already typed in with the same day and amount is left out. Gives null when it isn't that kind of file.
+export const merge = (s, raw) => {
+  let o; try { o = JSON.parse(raw); } catch { return null; }
+  const more = o?.add === true ? read(o) : null; if (!more) return null;
+  const cats = s.cats.map((c) => ({ ...c })), to = {};
+  for (const c of more.cats) {
+    const same = cats.find((x) => x.id === c.id) || cats.find((x) => x.name.toLowerCase() === c.name.toLowerCase());
+    if (same) { to[c.id] = same.id; continue; }
+    if (cats.length >= MAX_CATS || !more.items.some((i) => i.cat === c.id)) { to[c.id] = 'other'; continue; }
+    const used = cats.map((x) => x.colour), colour = used.includes(c.colour) ? Array.from({ length: COLOURS }, (_, i) => i).find((i) => !used.includes(i)) ?? c.colour : c.colour;
+    cats.splice(cats.findIndex((x) => x.id === 'other'), 0, { ...c, colour }); to[c.id] = c.id;
+  }
+  const have = new Set(s.items.map((i) => i.id)), again = more.items.filter((i) => have.has(i.id)).length, typed = {};
+  const ours = new Set(more.items.map((i) => i.id)); for (const i of s.items) if (!ours.has(i.id)) typed[i.d + i.c] = (typed[i.d + i.c] || 0) + 1;
+  let twice = 0; const add = more.items.filter((i) => { if (have.has(i.id)) return false; if (typed[i.d + i.c]) { typed[i.d + i.c]--; twice++; return false; } return true; });
+  return { s: { ...s, cats, items: [...s.items, ...add.map((i) => ({ ...i, cat: to[i.cat] }))] }, added: add.length, had: again + twice };
 };

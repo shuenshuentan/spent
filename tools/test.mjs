@@ -1,7 +1,7 @@
 // node tools/test.mjs: checks the sums, dates, layout and saved data.
 import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 const L = await import('data:text/javascript;base64,' + Buffer.from(readFileSync(new URL('../logic.js', import.meta.url))).toString('base64'));
-const { cents, press, exact, whole, blocks, read, fresh, weeks, yearBars, byCat, sum, addMonths, daysIn, isDay, monthsCounted } = L;
+const { cents, press, exact, whole, blocks, read, fresh, weeks, yearBars, byCat, sum, addMonths, daysIn, isDay, monthsCounted, merge, rateFor, rateText, MONEY } = L;
 assert.deepEqual(['12.5', '0.05', '1,234', '', 'abc', '1.234', '.', '88'].map(cents), [1250, 5, 123400, 0, 0, 0, 0, 8800]);
 assert.equal([...'0', '.', '1', '2', '3'].reduce(press, ''), '0.12'); assert.equal([...'0', '5'].reduce(press, ''), '5'); assert.equal([...'12345678'].reduce(press, ''), '1234567'); assert.equal(press('1.', 'del'), '1');
 assert.deepEqual([exact(123450), exact(100000000), exact(5), whole(49), whole(123450), exact(-250)], ['1,234.50', '1,000,000', '0.05', '0.49', '1,235', '2.50']);
@@ -22,4 +22,12 @@ for (let n = 0; n < 3000; n++) {
 assert.deepEqual(read(JSON.stringify(s)), s); for (const bad of ['', '{', '{}', 'null', '[]', '{"v":2}']) assert.equal(read(bad), null);
 const mess = read({ v: 1, cats: [{ id: 'a', name: '<b>', colour: 99 }, { id: '"x', name: 'n' }], items: [{ id: 'q', cat: 'gone', c: 5, d: '2026-01-01' }, { id: 'q', cat: 'a', c: 5, d: '2026-01-01' }, { c: 1.5, d: '2026-01-01' }, { c: 5, d: '2026-13-01' }, null], limit: -4 });
 assert.deepEqual([mess.cats.map((c) => c.id), mess.items.map((i) => i.cat), new Set(mess.items.map((i) => i.id)).size, mess.limit], [['a', 'other'], ['other', 'a'], 2, 0]);
+// other currencies, and adding a file of purchases
+const fx = fresh(); fx.items.push({ id: 'a', cat: 'c1', c: 8000, d: '2026-03-01', n: '', t: 1, f: { k: 'USD', a: 1000 } }, { id: 'b', cat: 'c1', c: 500, d: '2026-03-02', n: '', t: 2 });
+assert.deepEqual(read(JSON.stringify(fx)), fx); assert.equal(rateFor(fx, 'USD'), 8); assert.equal(rateFor(fx, 'JPY'), MONEY.JPY[1]); assert.deepEqual([rateText(8), rateText(0.04845), rateText(0.00042534)], ['8.0000', '0.04845', '0.0004253']);
+assert.equal(read({ ...fx, items: [{ ...fx.items[0], f: { k: 'constructor', a: 5 } }] }).items[0].f, undefined);
+const file = JSON.stringify({ v: 1, add: true, cats: [{ id: 'c1', name: 'Eating out', colour: 0 }, { id: 'unsure', name: '?', colour: 8 }], items: [{ id: 'n1', cat: 'c1', c: 500, d: '2026-03-02' }, { id: 'n2', cat: 'c1', c: 500, d: '2026-03-02' }, { id: 'n3', cat: 'unsure', c: 9, d: '2026-03-03' }] });
+const one = merge(fx, file); assert.deepEqual([one.added, one.had, one.s.items.length, one.s.cats.at(-2).name, one.s.items.at(-1).cat], [2, 1, 4, '?', 'unsure']);
+const two = merge(one.s, file); assert.deepEqual([two.added, two.s.cats.length], [0, 9]);
+assert.equal(merge(fx, JSON.stringify(fx)), null); assert.equal(merge(fx, '{'), null);
 console.log('all good');

@@ -3,8 +3,9 @@
 A phone app for seeing where your money goes, in blocks of colour.
 
 - **Month:** every category is a block, and a bigger block means you spent more. The big ones show how the month went, week by week. Tap one to open it.
-- **Add:** tap what it was for, type the amount, save. You can add a note or change the date.
+- **Add:** tap what it was for, type the amount, save. You can add a note, change the date, or say it was paid in another currency and see the rate.
 - **Year:** one bar for each month. Tap a colour to see just that category, or a bar to see that month.
+- **Changing things:** open a category and tap a purchase to change its amount, description, category, date or currency.
 - **Settings:** a monthly limit, your categories and their colours, and a way to save a copy of everything.
 
 Bright by day, dark when the phone is in dark mode. Works offline. Plain HTML, CSS and JavaScript with no build step.
@@ -12,7 +13,8 @@ Bright by day, dark when the phone is in dark mode. Works offline. Plain HTML, C
 ## Privacy
 
 What you spend stays on your phone, in the browser's storage. Nothing is sent anywhere, and nothing personal belongs in this repo.
-Clearing Safari's website data deletes it, so use **Settings → Save a copy** now and then. **Open a copy** puts it back.
+Clearing Safari's website data deletes it, so use **Settings → Save a copy** now and then. **Open a copy** puts it back. A file marked `"add": true` is added to what's there instead of replacing it.
+Exchange rates start from a list in `logic.js` and then follow what you last paid. Nothing is looked up online.
 
 ## Putting it on a phone
 
