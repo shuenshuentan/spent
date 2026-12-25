@@ -6,7 +6,7 @@
 - It must not look like Us, Fit Check, Lift Log, Margins or Hotel Mamá.
 - Never scold about spending. "320 over" is enough.
 - Amounts are whole cents. No currency sign. Totals are in HKD (`HOME`). The Month total says HKD unless that's turned off in Settings, and can show the same total in up to four other currencies (`spent-also`, per device) at `rateFor()` rates, and codes like USD only show on purchases paid in another currency (`f` on an item).
-- A file with `"add": true` is added to what is on the phone (`merge()`), anything else replaces it. Files with real purchases never go in this repo.
+- A file with `"add": true` is added to what is on the phone (`merge()`), anything else replaces it. A file with `move` puts purchases in other categories (`sortInto()`), except ones already changed by hand. Files with real purchases never go in this repo.
 - Saved data must survive every update: keep the `spent-v1` key and the shapes in `fresh()`. `read()` checks everything that comes in. The category with id `other` always exists.
 - Sync: `round()` in `sync.js` joins two devices with `merge3()` (what both had last, this one, the other one). Anything new that's saved must go through `read()` and `merge3()`, or sync drops it. The shared copy is always encrypted with the sync code. It lives in the same Supabase project as Us, in its own table; never touch Us's tables.
 - Apple Pay: a shortcut on the iPhone posts shop and amount to `spent_tap` (`supabase/taps.sql`), and `collect()` adds them (`addTaps()` in `logic.js`), saves, and only then deletes them from the inbox. The inbox has its own code, kept on the device (`spent-inbox`), never the sync code. Rows there aren't encrypted, because Shortcuts can't, so keep them short-lived.

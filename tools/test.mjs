@@ -1,7 +1,7 @@
 // node tools/test.mjs: checks the sums, dates, layout and saved data.
 import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 const L = await import('data:text/javascript;base64,' + Buffer.from(readFileSync(new URL('../logic.js', import.meta.url))).toString('base64'));
-const { cents, press, exact, whole, blocks, read, fresh, weeks, yearBars, byCat, sum, addMonths, daysIn, isDay, monthsCounted, merge, rateFor, rateText, MONEY } = L;
+const { cents, press, exact, whole, blocks, read, fresh, weeks, yearBars, byCat, sum, addMonths, daysIn, isDay, monthsCounted, merge, sortInto, rateFor, rateText, MONEY } = L;
 assert.deepEqual(['12.5', '0.05', '1,234', '', 'abc', '1.234', '.', '88'].map(cents), [1250, 5, 123400, 0, 0, 0, 0, 8800]);
 assert.equal([...'0', '.', '1', '2', '3'].reduce(press, ''), '0.12'); assert.equal([...'0', '5'].reduce(press, ''), '5'); assert.equal([...'12345678'].reduce(press, ''), '1234567'); assert.equal(press('1.', 'del'), '1');
 assert.deepEqual([exact(123450), exact(100000000), exact(5), whole(49), whole(123450), exact(-250)], ['1,234.50', '1,000,000', '0.05', '0.49', '1,235', '2.50']);
@@ -28,6 +28,15 @@ assert.deepEqual(read(JSON.stringify(fx)), fx); assert.equal(rateFor(fx, 'USD'),
 assert.equal(read({ ...fx, items: [{ ...fx.items[0], f: { k: 'constructor', a: 5 } }] }).items[0].f, undefined);
 const file = JSON.stringify({ v: 1, add: true, cats: [{ id: 'c1', name: 'Eating out', colour: 0 }, { id: 'unsure', name: '?', colour: 8 }], items: [{ id: 'n1', cat: 'c1', c: 500, d: '2026-03-02' }, { id: 'n2', cat: 'c1', c: 500, d: '2026-03-02' }, { id: 'n3', cat: 'unsure', c: 9, d: '2026-03-03' }] });
 const one = merge(fx, file); assert.deepEqual([one.added, one.had, one.s.items.length, one.s.cats.at(-2).name, one.s.items.at(-1).cat], [2, 1, 4, '?', 'unsure']);
+{
+  const base = { v: 1, limit: 0, cats: [{ id: 'c5', name: 'Transport', colour: 4 }, { id: 'c9', name: 'travel', colour: 2 }, { id: 'unsure', name: '?', colour: 8 }, { id: 'other', name: 'Other', colour: 7 }], items: ['c5', 'other', 'unsure', 'c5'].map((cat, i) => ({ id: 'm' + i, cat, c: 100 + i, d: '2026-03-0' + (i + 1), n: 'Made up', t: 0 })) };
+  const moves = JSON.stringify({ v: 1, cats: [{ id: 'c5', name: 'Transport' }, { id: 'unsure', name: '?' }, { id: 'travel', name: 'Travel', colour: 2 }, { id: 'shopping', name: 'Shopping', colour: 4 }, { id: 'none', name: 'Not needed', colour: 9 }], move: [{ id: 'm0', from: 'c5', to: 'travel' }, { id: 'm1', from: 'c5', to: 'travel' }, { id: 'm2', from: 'unsure', to: 'shopping' }, { id: 'gone', from: 'c5', to: 'none' }, { id: 'm3', from: 'c5', to: 'nowhere' }] });
+  const q = sortInto(base, moves); assert.equal(q.moved, 2); assert.deepEqual(q.s.items.map((i) => i.cat), ['c9', 'other', 'shopping', 'c5']); // same name is used, changed by hand stays
+  assert.deepEqual(q.s.cats.map((c) => c.id), ['c5', 'c9', 'shopping', 'unsure', 'other']); assert.equal(new Set(q.s.cats.map((c) => c.colour)).size, 5); assert.deepEqual(read(JSON.stringify(q.s)), q.s);
+  assert.equal(sortInto(q.s, moves).moved, 0); assert.equal(read(moves), null); assert.equal(sortInto(base, JSON.stringify(base)), null); assert.equal(sortInto(base, '{'), null);
+  const full = { ...base, cats: [...Array.from({ length: 9 }, (_, i) => ({ id: 'z' + i, name: 'Z' + i, colour: 0 })), ...base.cats.filter((c) => c.id !== 'c9')] }; const room = sortInto(full, moves); assert.deepEqual([room.moved, room.gone, room.s.cats.length], [2, ['Z8', 'Z7'], 12]);
+  assert.deepEqual(sortInto({ ...full, items: [...full.items, ...full.cats.map((c, i) => ({ ...full.items[0], id: 'y' + i, cat: c.id }))] }, moves), { moved: 0, over: 2 }); // nothing with a purchase in it is removed
+}
 const two = merge(one.s, file); assert.deepEqual([two.added, two.s.cats.length], [0, 9]);
 assert.equal(merge(fx, JSON.stringify(fx)), null); assert.equal(merge(fx, '{'), null);
 // cash goes down with later purchases only

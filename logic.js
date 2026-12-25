@@ -111,6 +111,25 @@ export const merge = (s, raw) => {
   return { s: { ...s, cats, items: [...s.items, ...add.map((i) => ({ ...i, cat: to[i.cat] }))] }, added: add.length, had: again + twice };
 };
 
+// Moves purchases to other categories from a file of moves ({ v: 1, cats, move: [{ id, from, to }] }), making the categories it needs.
+// A purchase that isn't in its 'from' category any more was changed by hand, so it stays where it is. When there's no room, categories without a single purchase make way. Older versions refuse this file.
+export const sortInto = (s, raw) => {
+  let o; try { o = JSON.parse(raw); } catch { return null; }
+  if (o?.v !== 1 || !Array.isArray(o.move) || !Array.isArray(o.cats) || o.items) return null;
+  const cats = s.cats.map((c) => ({ ...c })), named = read({ v: 1, cats: o.cats, items: [] }).cats, at = (id) => { const c = named.find((x) => x.id === id); return c && (cats.find((x) => x.id === id) || cats.find((x) => x.name.toLowerCase() === c.name.toLowerCase())); };
+  const from = new Map(o.move.filter((m) => m && at(m.from) && named.some((c) => c.id === m.to)).map((m) => [m.id, { from: at(m.from).id, to: m.to }]));
+  const go = s.items.filter((i) => from.get(i.id)?.from === i.cat), need = named.filter((c) => !at(c.id) && go.some((i) => from.get(i.id).to === c.id));
+  let over = cats.length + need.length - MAX_CATS; const gone = [], used = new Set(s.items.map((i) => i.cat)), wanted = new Set(o.move.map((m) => m && at(m.to)?.id));
+  for (const c of [...cats].reverse()) if (over > 0 && !used.has(c.id) && !wanted.has(c.id) && c.id !== 'other' && c.id !== 'unsure') { cats.splice(cats.indexOf(c), 1); gone.push(c.name); over--; }
+  if (over > 0) return { moved: 0, over };
+  for (const c of need) {
+    const used = cats.map((x) => x.colour), colour = used.includes(c.colour) ? Array.from({ length: COLOURS }, (_, i) => i).find((i) => !used.includes(i)) ?? c.colour : c.colour;
+    cats.splice(cats.findIndex((x) => x.id === 'unsure' || x.id === 'other'), 0, { ...c, colour });
+  }
+  const to = new Map(go.map((i) => [i.id, at(from.get(i.id).to).id])), moved = go.filter((i) => to.get(i.id) !== i.cat).length;
+  return { s: { ...s, cats, items: s.items.map((i) => to.has(i.id) ? { ...i, cat: to.get(i.id) } : i) }, moved, over: 0, gone };
+};
+
 // Puts two devices together. base is what both had last time, so anything that differs from it was changed on that side.
 // When both changed the same thing, mine is kept, and a change beats a deletion. With no base (a device just joining) nothing is deleted.
 export const merge3 = (base, mine, theirs) => {

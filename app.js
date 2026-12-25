@@ -1,7 +1,7 @@
-import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow, addTaps } from './logic.js';
+import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 21;
+const VERSION = 22;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -398,7 +398,7 @@ app.addEventListener('change', async (e) => {
     if (t && !ok) { say('Type your cash as a number, like 5000'); el.value = was === null ? '' : signed(was, exact); return; }
     if (t) S.cash = { c, d: today(), t: Date.now() }; else delete S.cash; keep(); el.value = t ? exact(c) : '';
   }
-  if (f === 'file' && el.files[0]) { const raw = await el.files[0].text().catch(() => ''), m = merge(S, raw); if (m) { el.value = ''; if (!m.added) { say('You already have everything in that file'); return; } change(`Added ${m.added} ${m.added === 1 ? 'purchase' : 'purchases'}` + (m.had ? `. Left out ${m.had} you already had` : ''), () => { S = m.s; }); render(); return; } const s = read(raw); if (!s) say('That file isn’t a copy from Spent.'); else { change(`Opened a copy with ${s.items.length} ${s.items.length === 1 ? 'purchase' : 'purchases'}`, () => { S = s; }); render(); } }
+  if (f === 'file' && el.files[0]) { const raw = await el.files[0].text().catch(() => ''), m = merge(S, raw); if (m) { el.value = ''; if (!m.added) { say('You already have everything in that file'); return; } change(`Added ${m.added} ${m.added === 1 ? 'purchase' : 'purchases'}` + (m.had ? `. Left out ${m.had} you already had` : ''), () => { S = m.s; }); render(); return; } const q = sortInto(S, raw); if (q) { el.value = ''; if (q.over) say(`There’s no room for all its categories. Delete ${q.over} and try again.`); else if (!q.moved) say('Everything in that file is already sorted'); else { change(`Moved ${q.moved} ${q.moved === 1 ? 'purchase' : 'purchases'}` + (q.gone.length ? `. Removed ${q.gone.join(' and ')}, which ${q.gone.length === 1 ? 'was' : 'were'} empty` : ''), () => { S = q.s; }); render(); } return; } const s = read(raw); if (!s) say('That file isn’t a copy from Spent.'); else { change(`Opened a copy with ${s.items.length} ${s.items.length === 1 ? 'purchase' : 'purchases'}`, () => { S = s; }); render(); } }
 });
 addEventListener('keydown', (e) => {
   const typing = e.target.matches?.('input');
