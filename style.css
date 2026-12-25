@@ -157,7 +157,7 @@ h1:focus{outline:none}
 .pad{padding-left:40px;padding-right:40px}
 .slim.pad{padding-left:max(40px,calc(50% - 290px));padding-right:max(40px,calc(50% - 290px))}
 .slim .pad{padding-left:22px;padding-right:22px}
-.head{padding:30px 32px 18px}.mon .head{padding-bottom:23px}
+.head{padding:30px 32px 18px}.mon .head{padding-bottom:28px}
 .top h1{font-size:25px;line-height:32px}
 .sumline .big,.cur .big{font-size:88px}
 .link{font-size:23px}.side .link:not(:only-child){min-height:38px}
