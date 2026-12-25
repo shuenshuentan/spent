@@ -80,8 +80,9 @@ async def main():
                 await cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[])); await g.wait_for_timeout(wait)
             await flick(mid, w * .25, 60); await flick(mid, w * .25, 700); want('October' in await title(), 'two quick swipes: ' + await title()); want(await g.locator('.beside,.moving').count() == 0 and await g.evaluate("!document.querySelector('.map').style.transform"), 'settled'); await snap('settled')
             one = await g.evaluate("document.querySelector('.map').innerHTML"); await flick(mid, -w * .25, 60); await flick(mid, w * .25, 700); want('October' in await title() and one == await g.evaluate("document.querySelector('.map').innerHTML"), 'there and back'); await tap('.nav [data-a=month]')
+            # the swipe with pictures goes further, so it still counts when a slow screenshot holds it in place
             for look in ('blocks', 'list'):
-                await swipe(mid, low, w * .3, shot='swipe-' + look); want('November' in await title(), look + ' swipe back a month: ' + await title()); want(await g.locator('.beside').count() == 0, 'old month left behind')
+                await swipe(mid, low, w * .37, shot='swipe-' + look); want('November' in await title(), look + ' swipe back a month: ' + await title()); want(await g.locator('.beside').count() == 0, 'old month left behind')
                 await swipe(mid, low, w * .3); want('October' in await title(), look + ' swipe again'); await swipe(mid, low, -w * .3); await swipe(mid, low, -w * .3); want('December' in await title(), look + ' swipe forward')
                 await swipe(mid, low, -w * .3); want('December' in await title(), look + ' nothing after this month'); await swipe(mid, low, 14); want('December' in await title(), look + ' a small nudge')
                 await swipe(8, low, w * .4); want('December' in await title(), look + ' the edge belongs to the phone'); await swipe(mid, low, 12, -h * .3); want('December' in await title() and await g.evaluate('history.state.v') == 'month', look + ' scrolling is not swiping')
