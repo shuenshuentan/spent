@@ -157,7 +157,7 @@ h1:focus{outline:none}
 .pad{padding-left:40px;padding-right:40px}
 .slim.pad{padding-left:max(40px,calc(50% - 290px));padding-right:max(40px,calc(50% - 290px))}
 .slim .pad{padding-left:22px;padding-right:22px}
-.head{padding:30px 32px 18px}.mon .head{padding-bottom:28px}
+.head{padding:30px 32px 18px}.mon .head{padding-bottom:23px}
 .top h1{font-size:25px;line-height:32px}
 .sumline .big,.cur .big{font-size:88px}
 .link{font-size:23px}.side .link:not(:only-child){min-height:38px}
@@ -191,7 +191,7 @@ h1:focus{outline:none}
 .mon .head,.year .head{grid-area:1/1}.mon .head{grid-area:1/1/3/2;box-shadow:-90px 0 0 var(--bg)}
 .mon .nav,.year .nav{grid-area:2/1;align-self:end;font-size:22px}
 .mon .nav button,.year .nav button{height:66px;padding-bottom:0}.mon .picks{font-size:20px}
-.map,.empty,.ledger{grid-area:1/2/3/3}.map,.ledger{margin:21px 0 0}
+.map,.empty,.ledger{grid-area:1/2/3/3}.map,.ledger{margin:26px 0 0}
 .sumline{flex-direction:column;align-items:flex-start;gap:14px;margin-top:10px}.side{align-items:flex-start}
 .sumline .big,.year .big{font-size:min(6.6vw,calc(44vw/var(--n,7)))}.cur .big{font-size:min(6.6vw,calc(24vw/(var(--n)*.53 + .9)))}
 .mon .head,.year .head{padding-right:8px}.mon .top,.year .top{flex-wrap:wrap;margin:0 0 0 -11px}[data-a=monthview],[data-a=yearview]{margin-left:auto}.year .head h1{font-size:min(34px,2.35vw)}.mon .top h1,.year .top h1{flex:1 0 calc(100% - 11px);order:1;margin:14px 0 0 11px}.mon .sumline{display:contents}.mon .head{display:flex;flex-direction:column}.also{order:1;flex-direction:column;margin-top:8px}.side{order:2;margin-top:12px}
