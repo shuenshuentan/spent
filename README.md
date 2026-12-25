@@ -18,6 +18,8 @@ With **Settings → Sync** on, your devices share one copy in Supabase. It's loc
 Clearing Safari's website data deletes it, so use **Settings → Save a copy** now and then. **Open a copy** puts it back. A file marked `"add": true` is added to what's there instead of replacing it.
 Exchange rates start from a list in `logic.js` and then follow what you last paid. Nothing is looked up online.
 
+With **Settings → Add Apple Pay purchases** on, an iPhone shortcut sends the shop and amount of each tap to an inbox in the same database, and Spent collects and deletes them when it's opened. Those wait unscrambled, because Shortcuts can't lock them. Run `supabase/taps.sql` once to set it up; the steps for the shortcut are in the app.
+
 ## Putting it on a phone
 
 1. In this repo: **Settings → Pages → Deploy from a branch → `main` / root**.
@@ -32,6 +34,7 @@ Exchange rates start from a list in `logic.js` and then follow what you last pai
 | `style.css` | The look, and the 12 category colours for light and dark |
 | `sync.js` | Locks, sends and fetches the copy that devices share |
 | `supabase/sync.sql` | The database side of sync |
+| `supabase/taps.sql` | The inbox for Apple Pay purchases |
 | `sw.js` | Makes it work offline |
 | `tools/` | Tests |
 

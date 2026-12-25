@@ -27,7 +27,7 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
         for name, w, h, *safe in SIZES:
             if PART and name not in PART: continue
-            c = await b.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True, service_workers='block', timezone_id='Asia/Hong_Kong'); g = await c.new_page(); g.on('pageerror', lambda e: bad.append(f'{name} error {e}')); await g.clock.set_fixed_time(NOW)
+            c = await b.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True, service_workers='block', timezone_id='Asia/Hong_Kong'); g = await c.new_page(); g.on('pageerror', lambda e: bad.append(f'{name} error {e}')); await g.clock.set_fixed_time(NOW); await c.route('**/rest/v1/rpc/**', lambda r: r.abort())
             cdp = await c.new_cdp_session(g); inset = lambda s: cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': dict(zip(('top', 'right', 'bottom', 'left'), s))})
             await inset(safe); await g.goto(URL); await g.evaluate('s=>{localStorage.setItem("spent-v1",s);localStorage.setItem("spent-also","USD,CNY,JPY,GBP")}', full()); await g.reload()
             tap = lambda s: g.locator(s).first.click()
@@ -37,7 +37,7 @@ async def main():
             await snap('month'); one = await where(); await tap('[data-by="-1"]'); await snap('november'); two = await where(); await tap('[data-a=monthview]'); await snap('list'); await tap('[data-a=select]'); await tap('.buy'); await snap('select'); await tap('[data-a=unselect]'); await tap('[data-a=monthview]')
             if [x for x in one if x not in two] or len(two) != 4: bad.append(f'{name}: buttons moved {one} {two}')
             await tap('.nav [data-a=month]'); await tap('.tile'); await snap('cat'); await tap('[data-a=back]'); await tap('.nav [data-a=year]'); await snap('year'); await tap('[data-a=yearview]'); await snap('mix'); await tap('[data-a=bar][data-i="7"]'); await snap('mix-one'); await tap('[data-a=yearview]'); await tap('[data-a=set], .nav [data-a=month]'); await g.wait_for_timeout(100)
-            await tap('.add'); await snap('choose'); await tap('.row'); await tap('[data-k="7"]'); await snap('amount'); await tap('[data-a=money]'); await snap('money'); await g.goto(URL); await tap('[data-a=set]'); await snap('settings'); await tap('[data-a=shown]'); await snap('shown'); await tap('[data-a=back]'); await g.wait_for_timeout(200); await tap('[data-a=back]'); await g.wait_for_timeout(200)
+            await tap('.add'); await snap('choose'); await tap('.row'); await tap('[data-k="7"]'); await snap('amount'); await tap('[data-a=money]'); await snap('money'); await g.goto(URL); await tap('[data-a=set]'); await snap('settings'); await g.evaluate("localStorage.setItem('spent-inbox','ABCDEFGHJKMNPQRSTVWXYZ23')"); await tap('[data-a=pay]'); await snap('pay'); await g.evaluate("localStorage.removeItem('spent-inbox')"); await tap('[data-a=back]'); await g.wait_for_timeout(200); await tap('[data-a=shown]'); await snap('shown'); await tap('[data-a=back]'); await g.wait_for_timeout(200); await tap('[data-a=back]'); await g.wait_for_timeout(200)
             if 'ipad' in name:
                 s = [safe[0], 0, safe[2], 0]; await g.set_viewport_size(dict(width=h, height=w)); await inset(s); await snap('turned', s)
             await c.close()

@@ -1,7 +1,7 @@
-import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow } from './logic.js';
+import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 14;
+const VERSION = 15;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -177,6 +177,7 @@ ${mix ? yearList(by, s) : `<div class="strip" role="group" aria-label="Show one 
 <button type="button" class="line" data-a="shown"><span class="under">Currencies</span><span>${[currency() ? HOME : '', ...also()].filter(Boolean).join(', ') || 'None'}</span></button></div>
 <div class="kinds"><h2>Categories</h2>${S.cats.map((c) => `<button type="button" class="line crow ${k(c)}" data-a="kind" data-id="${c.id}"><span>${esc(c.name)}</span><span class="under">Change</span></button>`).join('')}${S.cats.length < MAX_CATS ? '<button type="button" class="line" data-a="kind"><span class="under">Add a category</span></button>' : ''}</div>
 <div><h2>Your data</h2><button type="button" class="line" data-a="sync"><span class="under">Sync iPhone and iPad</span><span>${sync.link() ? 'On' : 'Off'}</span></button><p>${sync.link() ? 'Your devices share a copy that only your sync code can open.' : 'Everything stays on this device and nowhere else. If you lose it or clear Safari’s website data, it’s gone.'} Save a copy now and then.</p>
+<button type="button" class="line" data-a="pay"><span class="under">Add Apple Pay purchases</span><span>${sync.inbox.code() ? 'On' : 'Off'}</span></button>
 <button type="button" class="line" data-a="copy"><span class="under">Save a copy</span><span>${last ? 'Last: ' + dayName(last) : n + (n === 1 ? ' purchase' : ' purchases')}</span></button>
 <label class="line"><span class="under">Open a copy or a file of purchases</span><input class="sr" style="width:1px;height:1px" type="file" accept=".json,application/json" data-f="file"></label><p>Spent ${VERSION}</p></div></div></section>`;
   },
@@ -186,6 +187,26 @@ ${mix ? yearList(by, s) : `<div class="strip" role="group" aria-label="Show one 
 <button type="button" class="line" data-a="currency" aria-pressed="${currency()}"><span class="under">Show ${HOME} next to the total</span><span>${currency() ? 'On' : 'Off'}</span></button>
 <h2>Also show the total in</h2><p style="padding-bottom:10px">Pick up to ${ALSO}. Each one uses the rate from your last purchase in it, or a built-in rate if there isn’t one, so it’s a guide.</p>
 ${Object.keys(MONEY).map((x) => `<button type="button" class="line money" data-a="showin" data-k="${x}" aria-pressed="${on.includes(x)}"><span>${MONEY[x][0]}</span><span>at ${rateText(rateFor(S, x))}</span><b>${x}</b></button>`).join('')}</div></section>`;
+  },
+  pay() {
+    const on = sync.inbox.code(), lost = missedTaps(), copy = (what) => `<button type="button" class="under copy" data-a="copypay" data-k="${what}">Copy</button>`;
+    return `<section class="v slim"><header class="ask"><h1 tabindex="-1">Apple Pay</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">${on ? `<p class="state paystate">${payText()}</p>
+${lost.length ? `<h2>Came without an amount</h2>${lost.map((x) => `<button type="button" class="line" data-a="fillin" data-id="${x.id}"><span>${esc(x.n || 'Apple Pay')}</span><span class="under">${dayName(x.d)}, fill in</span></button>`).join('')}` : ''}
+<h2>Make the shortcut</h2><ol class="steps">
+<li>Open <b>Shortcuts</b>, tap <b>Automation</b>, then <b>+</b>. Search for <b>Wallet</b> (it may say <b>Transaction</b>) and pick it.</li>
+<li>Choose your cards, then <b>Run Immediately</b>.</li>
+<li>Start a new blank automation and add the action <b>Get Contents of URL</b>.</li>
+<li>Paste this in as the URL. ${copy('address')}</li>
+<li>Tap the arrow on that action. Set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</li>
+<li>Add a <b>Text</b> field with the key <b>code</b>, and paste this in as its value. ${copy('code')}</li>
+<li>Add a <b>Text</b> field with the key <b>shop</b>. For its value, pick the <b>Transaction</b> or <b>Shortcut Input</b> variable, tap it, and choose <b>Merchant</b>.</li>
+<li>Add a <b>Text</b> field with the key <b>amount</b>, the same way, and choose <b>Amount</b>.</li>
+<li>Save it. If there’s <b>Allow Running When Locked</b> under Privacy, turn it on.</li></ol>
+<p>Keep the code private: anyone with it could add purchases here. Next time you tap to pay, open Spent and it should be there. Online payments don’t set this off.</p>
+<button type="button" class="line" data-a="payoff"><span class="under">${sure ? 'Tap again to turn it off' : 'Turn this off'}</span></button>` : `<p>When you tap to pay with your iPhone, a shortcut can send the shop and amount here. Spent adds it when you open it, in the category that shop had last time, or in “?” if it’s new.</p>
+<p style="margin-top:14px">Until then the shop and amount wait in your own database, where they aren’t scrambled like your synced copy. They’re deleted once Spent has them.</p>
+<p style="margin-top:14px">Do this on your iPhone. With sync on, your iPad gets the purchases too.</p>
+<div class="act"><button type="button" class="save dark" data-a="payon" ${working ? 'disabled' : ''}>${working ? 'One moment' : 'Turn on'}</button></div>`}</div></section>`;
   },
   sync() {
     const l = sync.link();
@@ -258,6 +279,27 @@ const connect = async (code, joining) => {
   } catch (e) { say(e.message === 'offline' ? 'No connection. Try again when you’re online.' : TROUBLE[e.message] || 'That didn’t work. Try again.'); } finally { working = false; if (view.v === 'sync') render(); }
 };
 
+/* Apple Pay purchases, waiting in the inbox until a device with its code collects them */
+let payState = '', collecting = false;
+const missedTaps = () => { try { const l = JSON.parse(get('spent-missed') || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+const payText = () => ({ done: 'On. Nothing is waiting to be added.', offline: 'On. No connection right now.', 'not ready': 'The inbox isn’t set up in Supabase yet.' })[payState] || (payState ? 'On, but the inbox didn’t answer. It will try again.' : 'On.');
+const collect = async () => {
+  if (!sync.inbox.code() || collecting) return; collecting = true;
+  try {
+    const rows = await sync.inbox.waiting();
+    if (rows.length) {
+      const was = JSON.stringify(S), { s, added, missed } = addTaps(S, rows), before = JSON.stringify(s), ok = read(before);
+      if (missed.length && !put('spent-missed', JSON.stringify([...missedTaps().filter((x) => !missed.some((m) => m.id === x.id)), ...missed].slice(-50)))) return;
+      // Only cleared from the inbox once it's safely saved here.
+      if (added.length) { if (!put(KEY, before)) { say('This phone wouldn’t save that. Its storage may be full or blocked.'); return; } S = ok; syncSoon(); }
+      const busy = draft || drag?.on || settling || picked || document.activeElement?.matches('input'); if (!busy) render();
+      if (added.length && !busy) say(added.length === 1 ? `Added ${exact(added[0].c)} ${added[0].n ? 'at ' + added[0].n : 'from Apple Pay'}` : `Added ${added.length} Apple Pay purchases`, was); else if (missed.length && !busy) say('An Apple Pay purchase came without an amount. It’s in Settings, Apple Pay.');
+      await sync.inbox.done(rows.map((r) => r.id));
+    }
+    payState = 'done';
+  } catch (e) { payState = e.message; } finally { collecting = false; const el = app.querySelector('.paystate'); if (el) el.textContent = payText(); }
+};
+
 /* what taps do */
 const saveItem = () => {
   const c = cents(draft.t); if (!c) { say('Type an amount first'); return; }
@@ -265,6 +307,7 @@ const saveItem = () => {
   const done = `${edit ? 'Changed to' : 'Added'} ${exact(c)} ${edit ? 'in' : 'to'} ${cat(id).name}`, was = JSON.stringify(S);
   const old = edit && S.items.find((i) => i.id === edit);
   if (old) Object.assign(old, { cat: id, c, d, n, f }); else S.items.push({ id: newId(), cat: id, c, d, n, t: Date.now(), f });
+  if (draft.missed) put('spent-missed', JSON.stringify(missedTaps().filter((x) => x.id !== draft.missed)));
   keep(); draft = null; navigator.storage?.persist?.().catch(() => {});
   const m = monthOf(d); back(edit ? null : { v: 'month', m: m === thisMonth() ? undefined : m }); say(done, was);
 };
@@ -307,6 +350,11 @@ const DO = {
   save: saveItem,
   drop: () => { const id = draft.edit, was = JSON.stringify(S); S.items = S.items.filter((i) => i.id !== id); keep(); draft = null; back(); say('Deleted', was); },
   set: () => { put('spent-seen-limit', '1'); go({ v: 'set' }); },
+  pay: () => { go({ v: 'pay' }); collect(); },
+  payon: async () => { working = true; render(); try { await sync.inbox.open(); payState = 'done'; quiet(); } catch (e) { say(e.message === 'offline' ? 'No connection. Try again when you’re online.' : e.message === 'not ready' ? 'The inbox isn’t set up in Supabase yet.' : 'That didn’t work. Try again.'); } finally { working = false; if (view.v === 'pay') render(); } },
+  payoff: async () => { if (!sure) { sure = true; render(); return; } sure = false; await collect(); try { await sync.inbox.close(); say('Turned off. You can delete the shortcut too.'); } catch { say('That didn’t work. Try again when you’re online.'); } if (view.v === 'pay') render(); },
+  copypay: async ({ k: what }) => { try { await navigator.clipboard.writeText(what === 'code' ? sync.inbox.code() : sync.inbox.address); say(what === 'code' ? 'Copied the code' : 'Copied the URL'); } catch { say('That didn’t copy. Try again.'); } },
+  fillin: ({ id }) => { const x = missedTaps().find((m) => m.id === id); if (!x) return; draft = { t: '', n: x.n, d: x.d, cat: null, edit: null, f: null, on: 't', missed: id }; go({ v: 'choose' }); },
   sync: () => go({ v: 'sync' }),
   currency: () => { put('spent-currency', currency() ? 'off' : 'on'); render(); },
   shown: () => go({ v: 'shown' }),
@@ -438,9 +486,9 @@ new ResizeObserver(() => { const now = app.clientWidth + 'x' + app.clientHeight;
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { if (!document.activeElement?.matches('input')) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { load(); if (!draft) render(); } });
 let day = today();
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; syncNow(); if (day !== today()) { day = today(); if (!draft && !['set', 'sync', 'shown'].includes(view.v)) render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; syncNow(); collect(); if (day !== today()) { day = today(); if (!draft && !['set', 'sync', 'shown', 'pay'].includes(view.v)) render(); } });
 render(); document.fonts?.load('600 20px Outfit').then(() => { if (view.v === 'month') drawMap(); });
-addEventListener('online', () => syncNow()); setInterval(() => { if (!document.hidden) syncNow(); }, 20000); syncNow();
+addEventListener('online', () => { syncNow(); collect(); }); setInterval(() => { if (!document.hidden) { syncNow(); collect(); } }, 20000); syncNow().then(collect, collect);
 if (broken) say('Your saved data couldn’t be read. It has been set aside, not deleted.');
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

@@ -41,4 +41,12 @@ assert.equal(ids(L.merge3(null, M, T)), 'a1,b2,c4,m5,t6'); assert.deepEqual(L.me
 const noCash = read({ ...T, cash: undefined, limit: 0 }); assert.equal(L.merge3(T, noCash, T).cash, undefined); assert.equal(L.merge3(T, noCash, T).limit, 0);
 const fewer = { ...T, cats: T.cats.filter((c) => c.id !== 'c3') }; assert.ok(!L.merge3(null, fresh(), fewer).cats.some((c) => c.id === 'c3')); assert.ok(!L.merge3(T, T, fewer).cats.some((c) => c.id === 'c3'));
 assert.equal(L.merge3(T, { ...T, items: [...T.items, it('z', 1, 'c3')] }, fewer).items.at(-1).cat, 'other');
+// Apple Pay
+for (const [t, k, c] of [['HK$45.00', 'HKD', 4500], ['HK$1,234.50', 'HKD', 123450], ['$12', 'HKD', 1200], ['45.5', 'HKD', 4550], ['US$12.34', 'USD', 1234], ['12,50 €', 'EUR', 1250], ['1.234,50 €', 'EUR', 123450], ['JP¥1,200', 'JPY', 120000], ['CN¥8.80', 'CNY', 880], ['HKD 1,000', 'HKD', 100000], ['MOP$20.00', 'MOP', 2000], ['NT$300', 'TWD', 30000]]) assert.deepEqual(L.readMoney(t), { k, a: c }, t);
+for (const t of ['', null, undefined, 'abc', '0', 'HK$0.00', '-5.00']) assert.equal(L.readMoney(t), null);
+const ap = fresh(); ap.items.push({ id: 'a', cat: 'c2', c: 5, d: '2026-03-01', n: 'Corner Shop 12', t: 1 }, { id: 'b', cat: 'c4', c: 5, d: '2026-03-02', n: 'Cinema', t: 2 });
+const row = (id, shop, amount, at = '2026-03-05T04:00:00Z') => ({ id: id + '-1111-2222', shop, amount, at });
+const got = L.addTaps(ap, [row('a1', 'CORNER SHOP', 'HK$45.00'), row('a2', 'Nowhere yet', 'US$10.00'), row('a3', 'Cinema', ''), row('a4', 'CORNER SHOP', 'HK$45.00', '2026-03-05T04:01:00Z'), row('a5', 'CORNER SHOP', 'HK$45.00', '2026-03-05T06:00:00Z')]);
+assert.deepEqual(got.added.map((i) => [i.cat, i.c, i.n]), [['c2', 4500, 'CORNER SHOP'], ['unsure', 7837, 'Nowhere yet'], ['c2', 4500, 'CORNER SHOP']]); assert.deepEqual(got.missed.map((x) => x.n), ['Cinema']); assert.equal(got.s.cats.at(-2).name, '?'); assert.deepEqual(read(JSON.stringify(got.s)), got.s); assert.equal(ap.items.length, 2);
+assert.equal(L.addTaps(got.s, [row('a1', 'CORNER SHOP', 'HK$45.00')]).added.length, 0); assert.equal(L.guessCat(ap, '???'), null);
 console.log('all good');

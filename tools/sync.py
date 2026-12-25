@@ -6,11 +6,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = sys.ar
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=ROOT)); threading.Thread(target=srv.serve_forever, daemon=True).start()
-URL = f'http://127.0.0.1:{srv.server_port}/'; rows = {}; bad = []; mode = dict(up=True, ready=True, sent=[])
+URL = f'http://127.0.0.1:{srv.server_port}/'; rows = {}; bad = []; inbox = {}; mode = dict(up=True, ready=True, taps=False, sent=[])
 def want(ok, what): (None if ok else bad.append(what))
 async def database(route):
     b = route.request.post_data_json or {}; name = route.request.url.split('/')[-1]; mode['sent'].append(route.request.post_data)
     if not mode['up']: return await route.abort()
+    if name.startswith('spent_tap'):
+        head = {'access-control-allow-origin': '*'}
+        if not mode['taps']: return await route.fulfill(status=404, json={'code': 'PGRST202'}, headers=head)
+        box = inbox.setdefault(b['code'], []) if name == 'spent_taps_open' else inbox.get(b['code'], [])
+        if name == 'spent_taps_get': return await route.fulfill(json=box, headers=head)
+        if name == 'spent_taps_done': box[:] = [x for x in box if x['id'] not in b['ids']]
+        if name == 'spent_taps_close': inbox.pop(b['code'], None)
+        return await route.fulfill(status=204, headers=head)
     if not mode['ready']: return await route.fulfill(status=404, json={'code': 'PGRST202'}, headers={'access-control-allow-origin': '*'})
     r = rows.get(b['p_id']); out = None
     if name == 'spent_get': out = [dict(rev=r[0], data=None if r[0] == b['p_have'] else r[1])] if r else []
@@ -51,6 +59,17 @@ async def main():
         # half-typed work isn't interrupted, and lost data comes back instead of being deleted everywhere
         await A.tap('.add'); await A.tap('.row:has-text("Fun")'); await A.tap('[data-k="4"]'); await add(B, 'Home', '1', 'Bulb'); await settle(B, A); want(await A.inner_text('.amt') == '4', 'typing interrupted'); await A.tap('.save'); await settle(A, B); want(len((await data(B))['items']) == 6, 'after typing')
         await B.evaluate("localStorage.removeItem('spent-v1')"); await B.reload(); await B.wait_for_timeout(500); await settle(A, B); want(len((await data(A))['items']) == len((await data(B))['items']) == 6, 'lost data came back')
+        # Apple Pay: turned on, collected once, filled in when the amount is missing, and shared with the other device
+        await A.tap('[data-a=set]'); await A.tap('[data-a=pay]'); await A.screenshot(path=OUT + '/pay-off.png'); await A.tap('[data-a=payon]'); await A.wait_for_timeout(200); want('isn’t set up' in await A.inner_text('#say') and not inbox, 'inbox not ready'); mode['taps'] = True
+        await A.tap('[data-a=payon]'); await A.wait_for_timeout(250); want(len(inbox) == 1 and code.replace(' ', '') not in inbox, 'inbox has its own code'); await A.screenshot(path=OUT + '/pay-on.png', full_page=True); box = list(inbox.values())[0]
+        await A.evaluate("document.querySelector('.scroll').scrollTop=9999"); await A.screenshot(path=OUT + '/pay-on-end.png')
+        when = await A.evaluate('new Date().toISOString()'); box += [dict(id='aaaa1111-0000', at=when, shop='LAMP', amount='HK$45.50'), dict(id='bbbb2222-0000', at=when, shop='Kiosk', amount='')]; await A.tap('[data-a=back]'); await A.wait_for_timeout(150); await A.tap('[data-a=back]'); await A.wait_for_timeout(150)
+        mode['up'] = False; await settle(A); want(len(box) == 2, 'nothing lost offline'); mode['up'] = True; await settle(A, B, A); x = [i for i in (await data(A))['items'] if i['n'] == 'LAMP']; want(len(x) == 1 and x[0]['c'] == 4550 and x[0]['cat'] == 'c3', f'collected {x}'); want(not box, 'inbox emptied'); await A.screenshot(path=OUT + '/pay-added.png')
+        await settle(A, B); want('LAMP' in notes(await data(B)), 'reached the other device')
+        await A.tap('[data-a=set]'); await A.tap('[data-a=pay]'); await A.wait_for_timeout(150); await A.screenshot(path=OUT + '/pay-missed.png'); await A.tap('[data-a=fillin]'); await A.tap('.row:has-text("Fun")'); await A.wait_for_timeout(400); want(await A.input_value('.note') == 'Kiosk', 'shop kept'); await A.tap('[data-k="8"]'); await A.tap('.save'); await A.wait_for_timeout(300); want('Kiosk' in notes(await data(A)) and await A.evaluate("localStorage.getItem('spent-missed')") == '[]', 'filled in')
+        while await A.evaluate('history.state.n') > 0: await A.go_back(); await A.wait_for_timeout(150)
+        await A.tap('[data-a=set]'); await A.tap('[data-a=pay]'); await A.tap('[data-a=payoff]'); await A.tap('[data-a=payoff]'); await A.wait_for_timeout(300); want(not inbox and not await A.evaluate("localStorage.getItem('spent-inbox')"), 'turned off'); await A.tap('[data-a=back]'); await A.wait_for_timeout(150); await A.tap('[data-a=back]'); await A.wait_for_timeout(150)
+        x = [i['id'] for i in (await data(A))['items'] if i['n'] in ('LAMP', 'Kiosk')]; await A.evaluate("x=>{const s=JSON.parse(localStorage.getItem('spent-v1'));s.items=s.items.filter(i=>!x.includes(i.id));localStorage.setItem('spent-v1',JSON.stringify(s))}", x); await A.reload(); await A.wait_for_timeout(400); await settle(A, B)
         # a newer app elsewhere, then deleting the shared copy
         await A.tap('[data-a=set]'); await A.tap('[data-a=sync]'); await A.tap('[data-a=syncerase]'); await A.tap('[data-a=syncerase]'); await A.wait_for_timeout(300); want(not rows, 'erased'); await settle(B); want(not await B.evaluate("localStorage.getItem('spent-sync')") and len((await data(B))['items']) == 6 and len((await data(A))['items']) == 6, 'erased and kept here')
         await b.close()

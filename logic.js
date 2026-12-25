@@ -125,3 +125,37 @@ export const merge3 = (base, mine, theirs) => {
   const cats = list('cats', (id) => mine.items.some((i) => i.cat === id)), limit = pick(base?.limit || undefined, mine.limit || undefined, theirs.limit || undefined), cash = pick(base?.cash, mine.cash, theirs.cash);
   return read({ v: 1, cats: [...cats.filter((c) => c.id !== 'other'), ...cats.filter((c) => c.id === 'other')], items: list('items'), limit: limit || 0, cash });
 };
+
+// Apple Pay. A shortcut sends the amount as Wallet writes it, like "HK$45.00" or "US$12.34". Without a sign it counts as HKD.
+const SIGNS = [['HK$', 'HKD'], ['US$', 'USD'], ['NT$', 'TWD'], ['MOP$', 'MOP'], ['SGD$', 'SGD'], ['S$', 'SGD'], ['AU$', 'AUD'], ['A$', 'AUD'], ['NZ$', 'NZD'], ['CA$', 'CAD'], ['C$', 'CAD'], ['CN¥', 'CNY'], ['JP¥', 'JPY'], ['元', 'CNY'], ['円', 'JPY'], ['¥', 'JPY'], ['￥', 'JPY'], ['€', 'EUR'], ['£', 'GBP'], ['₩', 'KRW'], ['฿', 'THB'], ['₱', 'PHP'], ['₹', 'INR'], ['RM', 'MYR'], ['RP', 'IDR'], ['$', 'HKD']];
+export const readMoney = (text) => {
+  const t = String(text ?? '').toUpperCase().replace(/[\s\u00a0\u202f]/g, ''), k = [HOME, ...Object.keys(MONEY)].find((x) => t.includes(x)) || SIGNS.find(([s]) => t.includes(s))?.[1] || HOME;
+  let n = (t.match(/\d[\d.,']*/) || [''])[0].replace(/'/g, '').replace(/[.,]$/, ''); const last = Math.max(n.lastIndexOf('.'), n.lastIndexOf(',')), after = n.length - last - 1;
+  // The last dot or comma is the decimal one, unless exactly three digits follow it.
+  n = last > 0 && after !== 3 ? n.slice(0, last).replace(/[.,]/g, '') + '.' + n.slice(last + 1) : n.replace(/[.,]/g, '');
+  const a = /^-|\(/.test(t) ? 0 : Math.round(+n * 100); return a > 0 && a < 1e9 ? { k, a } : null;
+};
+const shopKey = (n) => n.toLowerCase().replace(/[^\p{L}]/gu, '');
+// The category this shop had last time. A branch number or a longer name still counts as the same shop.
+export const guessCat = (s, shop) => {
+  const k = shopKey(shop); if (!k) return null; const open = s.items.filter((i) => i.n && i.cat !== 'unsure').sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t);
+  return (open.find((i) => shopKey(i.n) === k) || open.find((i) => { const o = shopKey(i.n); return Math.min(o.length, k.length) >= 4 && (o.startsWith(k) || k.startsWith(o)); }))?.cat || null;
+};
+// Puts what's waiting in the inbox into the state. Gives the new state, how many went in, and any that came without an amount.
+export const addTaps = (s, rows) => {
+  const out = { ...s, cats: s.cats.map((c) => ({ ...c })), items: [...s.items] }, added = [], missed = [];
+  for (const r of rows) {
+    const id = 'tap' + String(r.id).replace(/[^a-z0-9]/g, '').slice(0, 20), at = new Date(r.at), t = +at, n = String(r.shop || '').trim().slice(0, 60), m = readMoney(r.amount); if (!t || out.items.some((i) => i.id === id)) continue;
+    if (!m) { missed.push({ id, n, d: dayKey(at) }); continue; }
+    const c = m.k === HOME ? m.a : Math.round(m.a * rateFor(out, m.k)); if (c < 1 || c >= 1e9) { missed.push({ id, n, d: dayKey(at) }); continue; }
+    // The same shop and amount within two minutes is the same payment sent twice.
+    if (out.items.some((i) => i.id.startsWith('tap') && i.n === n && Math.abs(i.t - t) < 120000 && (i.f ? i.f.k === m.k && i.f.a === m.a : i.c === c))) continue;
+    let cat = guessCat(out, n);
+    if (!cat) {
+      cat = out.cats.find((x) => x.id === 'unsure' || x.name === '?')?.id;
+      if (!cat && out.cats.length < MAX_CATS) { const used = out.cats.map((x) => x.colour), colour = Array.from({ length: COLOURS }, (_, i) => i).reverse().find((i) => !used.includes(i)) ?? 8; out.cats.splice(out.cats.findIndex((x) => x.id === 'other'), 0, { id: 'unsure', name: '?', colour }); cat = 'unsure'; }
+    }
+    const item = { id, cat: cat || 'other', c, d: dayKey(at), n, t, ...(m.k === HOME ? {} : { f: m }) }; out.items.push(item); added.push(item);
+  }
+  return { s: out, added, missed };
+};

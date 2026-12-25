@@ -55,3 +55,14 @@ export const round = async (app, here, take) => {
   }
   throw new Error('trouble');
 };
+
+// The Apple Pay inbox (supabase/taps.sql). It has its own code, so the shortcut never knows the one that opens the synced copy.
+const INBOX = 'spent-inbox';
+export const inbox = {
+  address: URL_ + 'spent_tap?apikey=' + PUBLIC,
+  code: () => { try { return tidy(localStorage.getItem(INBOX) || ''); } catch { return ''; } },
+  open: async () => { const code = newCode(); await ask('spent_taps_open', { code }); localStorage.setItem(INBOX, code); },
+  waiting: () => ask('spent_taps_get', { code: inbox.code() }),
+  done: (ids) => ask('spent_taps_done', { code: inbox.code(), ids }),
+  close: async () => { await ask('spent_taps_close', { code: inbox.code() }); localStorage.removeItem(INBOX); }
+};
