@@ -129,6 +129,7 @@ h1:focus{outline:none}
 .line input{width:150px;height:48px;background:var(--soft);border-radius:4px;text-align:right;padding:0 14px;font-size:20px;font-weight:600}
 .state{padding-bottom:4px}
 .code{margin:4px 22px 14px;padding:16px 18px;background:var(--soft);border-radius:4px;font-size:27px;line-height:40px;font-weight:600;letter-spacing:.06em;word-spacing:.15em;-webkit-user-select:text;user-select:text}
+.lost span{flex:1;min-width:0;overflow-wrap:anywhere}.lost small{display:block;font-size:16px;color:var(--dim)}.lost button{min-height:48px;padding:0 4px;flex:none}
 .steps{margin:0;padding:0 22px 14px 48px;font-size:19px}.steps li{padding:7px 0 7px 6px}.steps b{font-weight:600}.copy{min-height:44px;padding:0 8px;font-weight:600}
 .act{padding:0 22px 12px}
 .dark{--i:var(--tx);--c:var(--bg)}

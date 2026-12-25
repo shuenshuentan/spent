@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 15;
+const VERSION = 16;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -191,17 +191,17 @@ ${Object.keys(MONEY).map((x) => `<button type="button" class="line money" data-a
   pay() {
     const on = sync.inbox.code(), lost = missedTaps(), copy = (what) => `<button type="button" class="under copy" data-a="copypay" data-k="${what}">Copy</button>`;
     return `<section class="v slim"><header class="ask"><h1 tabindex="-1">Apple Pay</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">${on ? `<p class="state paystate">${payText()}</p>
-${lost.length ? `<h2>Came without an amount</h2>${lost.map((x) => `<button type="button" class="line" data-a="fillin" data-id="${x.id}"><span>${esc(x.n || 'Apple Pay')}</span><span class="under">${dayName(x.d)}, fill in</span></button>`).join('')}` : ''}
+${lost.length ? `<h2>Came without an amount</h2>${lost.map((x) => `<div class="line lost"><span>${esc(x.n || 'No shop')}<small>${dayName(x.d)}</small></span><button type="button" class="under" data-a="fillin" data-id="${x.id}">Fill in</button><button type="button" class="under" data-a="unmiss" data-id="${x.id}">Remove</button></div>`).join('')}` : ''}
 <h2>Make the shortcut</h2><ol class="steps">
-<li>Open <b>Shortcuts</b>, tap <b>Automation</b>, then <b>+</b>. Search for <b>Wallet</b> (it may say <b>Transaction</b>) and pick it.</li>
-<li>Choose your cards, then <b>Run Immediately</b>.</li>
-<li>Start a new blank automation and add the action <b>Get Contents of URL</b>.</li>
-<li>Paste this in as the URL. ${copy('address')}</li>
-<li>Tap the arrow on that action. Set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</li>
+<li>Open <b>Shortcuts</b>, tap <b>+</b>, then <b>Edit</b>. Tap <b>Automation</b>, search for <b>Wallet</b> and add it. It should say “When Any Card is tapped”.</li>
+<li>Tap the arrow beside that. Make sure it’s on and set to <b>Run Immediately</b>.</li>
+<li>Search for the action <b>Get Contents of URL</b> and add it. Paste this in as the URL. ${copy('address')}</li>
+<li>Tap its arrow. Set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</li>
 <li>Add a <b>Text</b> field with the key <b>code</b>, and paste this in as its value. ${copy('code')}</li>
-<li>Add a <b>Text</b> field with the key <b>shop</b>. For its value, pick the <b>Transaction</b> or <b>Shortcut Input</b> variable, tap it, and choose <b>Merchant</b>.</li>
-<li>Add a <b>Text</b> field with the key <b>amount</b>, the same way, and choose <b>Amount</b>.</li>
-<li>Save it. If there’s <b>Allow Running When Locked</b> under Privacy, turn it on.</li></ol>
+<li>Add a <b>Text</b> field with the key <b>amount</b>. For its value, tap <b>Select Variable</b>, pick <b>Transaction</b>, tap it again and choose <b>Amount</b>. It should show as a blue tag, not a typed word.</li>
+<li>Add a <b>Text</b> field with the key <b>shop</b>, the same way, and choose <b>Merchant</b>.</li>
+<li>Tap <b>ⓘ</b>, then <b>Privacy</b>, and turn on <b>Allow Running When Locked</b> if it’s there.</li>
+<li>Press play once and choose <b>Always Allow</b>. A purchase without an amount then turns up on this page, which means it works. Remove it.</li></ol>
 <p>Keep the code private: anyone with it could add purchases here. Next time you tap to pay, open Spent and it should be there. Online payments don’t set this off.</p>
 <button type="button" class="line" data-a="payoff"><span class="under">${sure ? 'Tap again to turn it off' : 'Turn this off'}</span></button>` : `<p>When you tap to pay with your iPhone, a shortcut can send the shop and amount here. Spent adds it when you open it, in the category that shop had last time, or in “?” if it’s new.</p>
 <p style="margin-top:14px">Until then the shop and amount wait in your own database, where they aren’t scrambled like your synced copy. They’re deleted once Spent has them.</p>
@@ -293,7 +293,7 @@ const collect = async () => {
       // Only cleared from the inbox once it's safely saved here.
       if (added.length) { if (!put(KEY, before)) { say('This phone wouldn’t save that. Its storage may be full or blocked.'); return; } S = ok; syncSoon(); }
       const busy = draft || drag?.on || settling || picked || document.activeElement?.matches('input'); if (!busy) render();
-      if (added.length && !busy) say(added.length === 1 ? `Added ${exact(added[0].c)} ${added[0].n ? 'at ' + added[0].n : 'from Apple Pay'}` : `Added ${added.length} Apple Pay purchases`, was); else if (missed.length && !busy) say('An Apple Pay purchase came without an amount. It’s in Settings, Apple Pay.');
+      if (added.length && !busy) say(added.length === 1 ? `Added ${exact(added[0].c)} ${added[0].n ? 'at ' + added[0].n : 'from Apple Pay'}` : `Added ${added.length} Apple Pay purchases`, was); else if (missed.length && !busy && view.v !== 'pay') say('An Apple Pay purchase came without an amount. It’s in Settings, Apple Pay.');
       await sync.inbox.done(rows.map((r) => r.id));
     }
     payState = 'done';
@@ -355,6 +355,7 @@ const DO = {
   payoff: async () => { if (!sure) { sure = true; render(); return; } sure = false; await collect(); try { await sync.inbox.close(); say('Turned off. You can delete the shortcut too.'); } catch { say('That didn’t work. Try again when you’re online.'); } if (view.v === 'pay') render(); },
   copypay: async ({ k: what }) => { try { await navigator.clipboard.writeText(what === 'code' ? sync.inbox.code() : sync.inbox.address); say(what === 'code' ? 'Copied the code' : 'Copied the URL'); } catch { say('That didn’t copy. Try again.'); } },
   fillin: ({ id }) => { const x = missedTaps().find((m) => m.id === id); if (!x) return; draft = { t: '', n: x.n, d: x.d, cat: null, edit: null, f: null, on: 't', missed: id }; go({ v: 'choose' }); },
+  unmiss: ({ id }) => { put('spent-missed', JSON.stringify(missedTaps().filter((x) => x.id !== id))); render(); },
   sync: () => go({ v: 'sync' }),
   currency: () => { put('spent-currency', currency() ? 'off' : 'on'); render(); },
   shown: () => go({ v: 'shown' }),
