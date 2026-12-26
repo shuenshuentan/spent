@@ -55,6 +55,12 @@ export const yearFacts = (v, done, sel = -1) => {
   const some = v.map((c, i) => i).filter((i) => v[i] > 0), over = some.filter((i) => i < done), most = some.reduce((a, i) => a < 0 || v[i] > v[a] ? i : a, -1), least = over.reduce((a, i) => a < 0 || v[i] < v[a] ? i : a, -1);
   const at = sel > 0 ? sel : done - 1; return { most, least: least === most ? -1 : least, at: at > 0 && (v[at] || v[at - 1]) ? at : -1, more: at > 0 ? v[at] - v[at - 1] : 0 };
 };
+// The year before, to put beside this one. so is what it had come to by the same day (all of it once the year is over). Null when there's
+// nothing to compare with, or when that year was only written down from partway through, because then the totals wouldn't be fair.
+export const yearBefore = (s, y, now, cat) => {
+  const p = String(+y - 1), days = s.items.map((i) => i.d).sort(), end = now.slice(0, 4) === String(y) ? p + now.slice(4) : p + '-12-31'; if (!days.length || days[0].slice(0, 7) > p + '-01' || now.slice(0, 4) < String(y)) return null;
+  const v = yearBars(s, p, cat); return sum(v.map((c) => ({ c }))) ? { y: p, v, so: sum(s.items.filter((i) => i.d.slice(0, 4) === p && i.d <= end && (!cat || i.cat === cat))) } : null;
+};
 // Months to share the year's total between: from the first month with anything in it, to now or December.
 export const monthsCounted = (s, y, now) => {
   const ms = s.items.map((i) => monthOf(i.d)).filter((m) => m.slice(0, 4) === String(y)).sort();

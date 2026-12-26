@@ -17,7 +17,7 @@ def seed():
 FIT = """()=>{const o=[],a=document.getElementById('app').getBoundingClientRect();
  for(const e of document.querySelectorAll('#app button,#app h1,#app .big,#app label,#app .tile b,#app .tile strong')){if(e.closest('.sr'))continue;const r=e.getBoundingClientRect(),n=(e.className||e.tagName)+':'+e.textContent.trim().slice(0,20);
   if(!r.width)continue;if(r.left<a.left-1||r.right>a.right+1)o.push('off side '+n);if(!e.closest('.scroll,.rows,.legend')&&(r.bottom>a.bottom+1||r.top<a.top-1))o.push('off end '+n);
-  if(e.scrollWidth>e.clientWidth+2&&!e.matches('h1,b,strong'))o.push('cut '+n)}
+  if(e.scrollWidth>e.clientWidth+2&&!e.matches('h1,b,strong,.both button'))o.push('cut '+n)}
  for(const t of document.querySelectorAll('.tile')){const r=t.getBoundingClientRect();for(const e of t.querySelectorAll('b,strong,.mini')){const q=document.createRange();q.selectNodeContents(e);const b=q.getBoundingClientRect();if(b.right>r.right+1||b.bottom>r.bottom+2)o.push('spills '+e.textContent)}}
  for(const e of document.querySelectorAll('html,body,body *'))if(getComputedStyle(e).touchAction==='auto')o.push('double tap zooms '+e.tagName+' '+e.className);
  return o}"""

@@ -18,7 +18,7 @@
 - The categories in each month are solid bars with no gaps, biggest at the bottom, over a sorted list with a bar and amount each (left panel on its side). The owner picked this over coloured tables, which felt heavy and cut names off.
 - Select (for changing several purchases) sits in the header beside the total, and sticks to the top on a category's page, so it's in reach however far the list is scrolled.
 - On Year the category names sit straight across their colours (four to a row on iPhone, six on iPad) with thin gaps and small corners like the Month blocks. The owner picked this over names running up a strip.
-- The plain bars on Year have their amounts on top (`short()`) and no axis, and up to three facts below (`yearFacts()`): the most, the least and the latest finished month against the one before. The chosen one has an outline inside it, so all stay the same height.
+- The plain bars on Year have their amounts on top (`short()`) and no axis, and up to three facts below (`yearFacts()`): the most, the least and the latest finished month against the one before. When the year before was written down from January (`yearBefore()`), it shows as a pale bar peeking out to the left of each month's bar, the amount stays centred over this year's bar, and the facts compare the two. The chosen category has an outline inside it, so all stay the same height.
 - A colour another category uses isn't offered when adding or changing a category.
 - Any new colour needs an ink that reads on it at 4.5 to 1 in both light and dark.
 - Bump `VERSION` in both `sw.js` and `app.js` on every change, and run `node tools/test.mjs` `python3 tools/smoke.py` `python3 tools/sizes.py` (real iPhone and iPad sizes) and `python3 tools/sync.py` before shipping.

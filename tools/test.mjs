@@ -38,6 +38,11 @@ const one = merge(fx, file); assert.deepEqual([one.added, one.had, one.s.items.l
   assert.deepEqual(sortInto({ ...full, items: [...full.items, ...full.cats.map((c, i) => ({ ...full.items[0], id: 'y' + i, cat: c.id }))] }, moves), { moved: 0, over: 2 }); // nothing with a purchase in it is removed
 }
 {
+  const it = (d, c, cat = 'c1') => ({ id: 'y' + d.replace(/-/g, '') + c, d, c, cat, n: '', t: 0 }), s = { ...fresh(), items: [it('2025-01-05', 100), it('2025-03-05', 300, 'c2'), it('2025-03-20', 50), it('2025-12-30', 900), it('2026-01-02', 700)] };
+  const p = L.yearBefore(s, '2026', '2026-03-10'); assert.deepEqual([p.y, p.so, p.v[2], p.v[11]], ['2025', 400, 350, 900]); assert.equal(L.yearBefore(s, '2026', '2027-01-01').so, 1350); assert.equal(L.yearBefore(s, '2026', '2026-03-10', 'c2').so, 300);
+  assert.equal(L.yearBefore({ ...s, items: s.items.slice(1) }, '2026', '2026-03-10'), null); assert.equal(L.yearBefore(s, '2025', '2026-03-10'), null); assert.equal(L.yearBefore(fresh(), '2026', '2026-03-10'), null);
+}
+{
   const v = [500, 0, 900, 300, 100].concat(Array(7).fill(0)), F = L.yearFacts;
   assert.deepEqual(F(v, 4), { most: 2, least: 3, at: 3, more: -600 }); // the fifth month is still going
   assert.deepEqual(F(v, 4, 4), { most: 2, least: 3, at: 4, more: -200 }); assert.deepEqual(F([700, ...Array(11).fill(0)], 0), { most: 0, least: -1, at: -1, more: 0 }); assert.equal(F(v, 12).least, 4);
