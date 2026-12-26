@@ -56,10 +56,11 @@ export const yearFacts = (v, done, sel = -1) => {
   const at = sel > 0 ? sel : done - 1; return { most, least: least === most ? -1 : least, at: at > 0 && (v[at] || v[at - 1]) ? at : -1, more: at > 0 ? v[at] - v[at - 1] : 0 };
 };
 // The year as a river: one band for each list of twelve amounts, first on top, widest where the most was spent. Gives a path for each
-// in a space of 1100 by 100, with a month every 100, so it can be stretched to any size.
+// in a space of 1200 by 100, with a month in the middle of every 100, so it can be stretched to any size. The ends run on level past
+// both sides, so the river reaches the edge of the screen however wide the space beside the months is.
 export const river = (rows) => {
   const all = MONTHS.map((_, i) => sum(rows.map((v) => ({ c: v[i] })))), k = 100 / Math.max(1, ...all); let edge = all.map((t) => (100 - t * k) / 2);
-  const n = (x) => +x.toFixed(2), line = (e, back) => { const p = e.map((y, i) => [i * 100, n(y)]); if (back) p.reverse(); return p[0].join() + p.slice(1).map(([x, y], i) => { const [a, b] = p[i], m = (a + x) / 2; return `C${m},${b} ${m},${y} ${x},${y}`; }).join(''); };
+  const n = (x) => +x.toFixed(2), line = (e, back) => { const p = e.map((y, i) => [i * 100 + 50, n(y)]), out = [[-300, p[0][1]], [1500, p[11][1]]]; if (back) { p.reverse(); out.reverse(); } return `${out[0]}L${p[0]}` + p.slice(1).map(([x, y], i) => { const [a, b] = p[i], m = (a + x) / 2; return `C${m},${b} ${m},${y} ${x},${y}`; }).join('') + `L${out[1]}`; };
   return rows.map((v) => { const next = edge.map((y, i) => y + v[i] * k), d = `M${line(edge)}L${line(next, true)}Z`; edge = next; return d; });
 };
 // What one list comes to in a usual month: its average over the finished months, starting with the first that has anything at all in it.
