@@ -55,6 +55,16 @@ export const yearFacts = (v, done, sel = -1) => {
   const some = v.map((c, i) => i).filter((i) => v[i] > 0), over = some.filter((i) => i < done), most = some.reduce((a, i) => a < 0 || v[i] > v[a] ? i : a, -1), least = over.reduce((a, i) => a < 0 || v[i] < v[a] ? i : a, -1);
   const at = sel > 0 ? sel : done - 1; return { most, least: least === most ? -1 : least, at: at > 0 && (v[at] || v[at - 1]) ? at : -1, more: at > 0 ? v[at] - v[at - 1] : 0 };
 };
+// The year as a river: one band for each list of twelve amounts, first on top, widest where the most was spent. Gives a path for each
+// in a space of 1100 by 100, with a month every 100, so it can be stretched to any size.
+export const river = (rows) => {
+  const all = MONTHS.map((_, i) => sum(rows.map((v) => ({ c: v[i] })))), k = 100 / Math.max(1, ...all); let edge = all.map((t) => (100 - t * k) / 2);
+  const n = (x) => +x.toFixed(2), line = (e, back) => { const p = e.map((y, i) => [i * 100, n(y)]); if (back) p.reverse(); return p[0].join() + p.slice(1).map(([x, y], i) => { const [a, b] = p[i], m = (a + x) / 2; return `C${m},${b} ${m},${y} ${x},${y}`; }).join(''); };
+  return rows.map((v) => { const next = edge.map((y, i) => y + v[i] * k), d = `M${line(edge)}L${line(next, true)}Z`; edge = next; return d; });
+};
+// What one list comes to in a usual month: its average over the finished months, starting with the first that has anything at all in it.
+// Null until two months are finished, because one month has nothing to be usual next to.
+export const usual = (v, all, done) => { const from = all.findIndex((c) => c > 0); return from < 0 || done - from < 2 ? null : sum(v.slice(from, done).map((c) => ({ c }))) / (done - from); };
 // The year before, to put beside this one. so is what it had come to by the same day (all of it once the year is over). Null when there's
 // nothing to compare with, or when that year was only written down from partway through, because then the totals wouldn't be fair.
 export const yearBefore = (s, y, now, cat) => {
