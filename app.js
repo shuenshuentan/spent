@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, yearFacts, yearBefore, short, river, usual, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 29;
+const VERSION = 30;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -122,7 +122,12 @@ const monthPage = (m) => {
 // the categories under the year's bars, with a bar each to compare them. The order is the year's, so tapping a month doesn't shuffle it.
 // the river, and the list that says which colour is which. More than nine categories would be too many to follow, so the smallest join up
 const bands = (by) => { if (by.length < 10) return by; const big = by.filter((b) => b.x.id !== 'other').slice(0, 8), rest = by.filter((b) => !big.includes(b)); return [...big, { x: { name: 'The rest', colour: 7 }, v: MONTHS.map((_, i) => sumOf(rest.map((b) => b.v[i]))), t: sumOf(rest.map((b) => b.t)) }]; };
-const yearRiver = (by, v, s) => `<div class="bars river" role="group" aria-label="Months"><svg viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">${river(by.map((b) => b.v)).map((d, i) => `<path class="${k(by[i].x)}" d="${d}"/>`).join('')}</svg>${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"${s === i ? ` style="--y:${((1 - x / Math.max(1, ...v)) / 2).toFixed(4)}"` : ''}><span>${MONTHS[i][0]}<b>${short(x) || '0'}</b></span></button>`).join('')}</div>`;
+const yearRiver = (by, v, s) => {
+  const drawn = (c) => `<svg class="${c}" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">${river(by.map((b) => b.v)).map((d, i) => `<path class="${k(by[i].x)}" d="${d}"/>`).join('')}</svg>`;
+  // the month tapped is the same drawing again, cut to that month and lifted, over a gap in the page's colour. The first and last run on to the edge
+  const up = s < 0 ? '' : `<div class="cut" style="--a:${s ? `calc(${s}*100%/12)` : '-1.5px'};--z:${s < 11 ? `calc(${11 - s}*100%/12)` : '-300px'}"><i></i>${drawn('up')}</div>`;
+  return `<div class="bars river" role="group" aria-label="Months">${drawn('flow')}${up}${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"><span>${MONTHS[i][0]}<b>${short(x) || '0'}</b></span></button>`).join('')}</div>`;
+};
 const yearList = (by, v, s, done, gap) => {
   const all = sumOf(v), next = s >= 0 && usual(v, v, done) !== null, share = (b) => { const c = s < 0 ? b.t : b.v[s], of = s < 0 ? all : v[s], p = of ? c / of * 100 : 0; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
   const rows = s < 0 ? by : [...by].sort((a, b) => b.v[s] - a.v[s]);
