@@ -57,5 +57,6 @@ const ap = fresh(); ap.items.push({ id: 'a', cat: 'c2', c: 5, d: '2026-03-01', n
 const row = (id, shop, amount, at = '2026-03-05T04:00:00Z') => ({ id: id + '-1111-2222', shop, amount, at });
 const got = L.addTaps(ap, [row('a1', 'CORNER SHOP', 'HK$45.00'), row('a2', 'Nowhere yet', 'US$10.00'), row('a3', 'Cinema', ''), row('a4', 'CORNER SHOP', 'HK$45.00', '2026-03-05T04:01:00Z'), row('a5', 'CORNER SHOP', 'HK$45.00', '2026-03-05T06:00:00Z')]);
 assert.deepEqual(got.added.map((i) => [i.cat, i.c, i.n]), [['c2', 4500, 'CORNER SHOP'], ['unsure', 7837, 'Nowhere yet'], ['c2', 4500, 'CORNER SHOP']]); assert.deepEqual(got.missed.map((x) => x.n), ['Cinema']); assert.equal(got.s.cats.at(-2).name, '?'); assert.deepEqual(read(JSON.stringify(got.s)), got.s); assert.equal(ap.items.length, 2);
+assert.deepEqual(L.addTaps(ap, [row('b1', 'Octopus', ''), row('b2', 'Kiosk', 'HK$0.00'), row('b3', 'Kiosk', ''), row('b4', '', ''), row('b5', 'Octopus', 'HK$50.00')]).missed.map((x) => !!x.nil), [true, true, false, false]);
 assert.equal(L.addTaps(got.s, [row('a1', 'CORNER SHOP', 'HK$45.00')]).added.length, 0); assert.equal(L.guessCat(ap, '???'), null);
 console.log('all good');

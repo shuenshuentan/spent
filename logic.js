@@ -160,12 +160,14 @@ export const guessCat = (s, shop) => {
   const k = shopKey(shop); if (!k) return null; const open = s.items.filter((i) => i.n && i.cat !== 'unsure').sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t);
   return (open.find((i) => shopKey(i.n) === k) || open.find((i) => { const o = shopKey(i.n); return Math.min(o.length, k.length) >= 4 && (o.startsWith(k) || k.startsWith(o)); }))?.cat || null;
 };
+// Octopus tells the shortcut 0 or nothing at all, so there's nothing to fill in.
+const noCost = (shop, amount) => /octopus|八達通/i.test(shop) || /^[^1-9]*0[^1-9]*$/.test(String(amount ?? ''));
 // Puts what's waiting in the inbox into the state. Gives the new state, how many went in, and any that came without an amount.
 export const addTaps = (s, rows) => {
   const out = { ...s, cats: s.cats.map((c) => ({ ...c })), items: [...s.items] }, added = [], missed = [];
   for (const r of rows) {
     const id = 'tap' + String(r.id).replace(/[^a-z0-9]/g, '').slice(0, 20), at = new Date(r.at), t = +at, n = String(r.shop || '').trim().slice(0, 60), m = readMoney(r.amount); if (!t || out.items.some((i) => i.id === id)) continue;
-    if (!m) { missed.push({ id, n, d: dayKey(at) }); continue; }
+    if (!m) { missed.push({ id, n, d: dayKey(at), ...(noCost(n, r.amount) ? { nil: true } : {}) }); continue; }
     const c = m.k === HOME ? m.a : Math.round(m.a * rateFor(out, m.k)); if (c < 1 || c >= 1e9) { missed.push({ id, n, d: dayKey(at) }); continue; }
     // The same shop and amount within two minutes is the same payment sent twice.
     if (out.items.some((i) => i.id.startsWith('tap') && i.n === n && Math.abs(i.t - t) < 120000 && (i.f ? i.f.k === m.k && i.f.a === m.a : i.c === c))) continue;

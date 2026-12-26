@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 22;
+const VERSION = 23;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -289,11 +289,13 @@ const collect = async () => {
     const rows = await sync.inbox.waiting();
     if (rows.length) {
       const was = JSON.stringify(S), { s, added, missed } = addTaps(S, rows), before = JSON.stringify(s), ok = read(before);
-      if (missed.length && !put('spent-missed', JSON.stringify([...missedTaps().filter((x) => !missed.some((m) => m.id === x.id)), ...missed].slice(-50)))) return;
+      // The very first tap without an amount always shows, because it proves the shortcut works. After that, zeros and Octopus are dropped, and nameless ones are listed (just the latest) without a message.
+      const first = get('spent-missed') === null, list = first ? missed : missed.filter((x) => !x.nil), tell = first ? list.length : list.some((x) => x.n);
+      if (list.length && !put('spent-missed', JSON.stringify([...missedTaps().filter((x) => !list.some((m) => m.id === x.id)), ...list].filter((x, i, l) => x.n || !l.slice(i + 1).some((y) => !y.n)).slice(-50)))) return;
       // Only cleared from the inbox once it's safely saved here.
       if (added.length) { if (!put(KEY, before)) { say('This phone wouldn’t save that. Its storage may be full or blocked.'); return; } S = ok; syncSoon(); }
       const busy = draft || drag?.on || settling || picked || document.activeElement?.matches('input'); if (!busy) render();
-      if (added.length && !busy) say(added.length === 1 ? `Added ${exact(added[0].c)} ${added[0].n ? 'at ' + added[0].n : 'from Apple Pay'}` : `Added ${added.length} Apple Pay purchases`, was); else if (missed.length && !busy && view.v !== 'pay') say('An Apple Pay purchase came without an amount. It’s in Settings, Apple Pay.');
+      if (added.length && !busy) say(added.length === 1 ? `Added ${exact(added[0].c)} ${added[0].n ? 'at ' + added[0].n : 'from Apple Pay'}` : `Added ${added.length} Apple Pay purchases`, was); else if (tell && !busy && view.v !== 'pay') say('An Apple Pay purchase came without an amount. It’s in Settings, Apple Pay.');
       await sync.inbox.done(rows.map((r) => r.id));
     }
     payState = 'done';
