@@ -1,7 +1,7 @@
-import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
+import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, yearFacts, short, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 25;
+const VERSION = 26;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -164,10 +164,12 @@ ${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><
     const older = S.items.some((i) => i.d.slice(0, 4) < y), newer = y < today().slice(0, 4) || S.items.some((i) => i.d.slice(0, 4) > y);
     const mix = !c && mixed(), by = mix ? S.cats.map((x) => { const v = yearBars(S, y, x.id); return { x, v, t: sumOf(v) }; }).filter((b) => b.t).sort((a, b) => b.t - a.t) : []; // biggest first, and at the bottom of each bar
     const m = s < 0 ? '' : y + '-' + String(s + 1).padStart(2, '0');
+    const done = y < today().slice(0, 4) ? 12 : y > today().slice(0, 4) ? 0 : +today().slice(5, 7) - 1, f = yearFacts(v, done, s), fact = (name, n) => `<div><span>${name}</span><b>${n}</b></div>`;
+    const facts = mix || !all ? '' : `<div class="facts">${fact(`Most, ${MONTHS[f.most]}`, whole(v[f.most]))}${f.least < 0 ? '' : fact(`Least, ${MONTHS[f.least]}`, whole(v[f.least]))}${f.at < 0 ? '' : fact(`${MONTHS[f.at]} vs ${MONTHS[f.at - 1]}`, f.more ? `${whole(Math.abs(f.more))} ${f.more > 0 ? 'more' : 'less'}` : 'the same')}</div>`;
     return `<section class="v year ${mix ? 'mixed' : ''} ${c ? 'flood ' + k(c) : ''}"><header class="head"><div class="top"><h1 tabindex="-1">${c ? esc(c.name) : 'Everything'} in ${s < 0 ? y : MONTHS[s]}</h1>${arrows('ystep', 'Year', older, newer)}${mix ? btn('yearview', 'Show plain bars', 'bars') : btn('yearview', 'Show the categories in each month', 'mix')}</div>
 <div class="big" style="--n:${whole(s < 0 ? all : v[s]).length}">${whole(s < 0 ? all : v[s])}</div>${s < 0 ? `<p style="min-height:44px">${all ? 'About ' + whole(all / monthsCounted(S, y, today())) + ' a month' : 'Nothing yet'}</p>` : `<button type="button" class="under" style="min-height:44px" data-a="openmonth" data-m="${m}">Open ${MONTHS[s]}</button>`}</header>
-<div class="bars" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 && s !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"><i class="${mix ? 'mix' : ''}" style="height:calc((100% - 32px)*${(x / top).toFixed(3)})">${by.filter((b) => b.v[i]).map((b) => `<span class="${k(b.x)}" style="flex-grow:${b.v[i]}"></span>`).join('')}</i>${MONTHS[i][0]}</button>`).join('')}</div>
-${mix ? yearList(by, s) : `<div class="strip" role="group" aria-label="Show one category" style="--n:${Math.max(...S.cats.map((x) => x.name.length))}">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><span>${esc(x.name)}</span></button>`).join('')}</div>`}${nav('year')}</section>`;
+<div class="bars" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 ? s !== i ? 'off' : '' : !mix && f.most !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}">${mix ? '' : `<b>${short(x)}</b>`}<i class="${mix ? 'mix' : ''}" style="height:calc((100% - ${mix ? 32 : 54}px)*${(x / top).toFixed(3)})">${by.filter((b) => b.v[i]).map((b) => `<span class="${k(b.x)}" style="flex-grow:${b.v[i]}"></span>`).join('')}</i>${MONTHS[i][0]}</button>`).join('')}</div>
+${facts}${mix ? yearList(by, s) : `<div class="strip" role="group" aria-label="Show one category" style="--n:${Math.max(...S.cats.map((x) => x.name.length))}">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><span>${esc(x.name)}</span></button>`).join('')}</div>`}${nav('year')}</section>`;
   },
   set() {
     const n = S.items.length, cash = cashNow(S), last = get('spent-copy');

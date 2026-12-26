@@ -37,6 +37,12 @@ const one = merge(fx, file); assert.deepEqual([one.added, one.had, one.s.items.l
   const full = { ...base, cats: [...Array.from({ length: 9 }, (_, i) => ({ id: 'z' + i, name: 'Z' + i, colour: 0 })), ...base.cats.filter((c) => c.id !== 'c9')] }; const room = sortInto(full, moves); assert.deepEqual([room.moved, room.gone, room.s.cats.length], [2, ['Z8', 'Z7'], 12]);
   assert.deepEqual(sortInto({ ...full, items: [...full.items, ...full.cats.map((c, i) => ({ ...full.items[0], id: 'y' + i, cat: c.id }))] }, moves), { moved: 0, over: 2 }); // nothing with a purchase in it is removed
 }
+{
+  const v = [500, 0, 900, 300, 100].concat(Array(7).fill(0)), F = L.yearFacts;
+  assert.deepEqual(F(v, 4), { most: 2, least: 3, at: 3, more: -600 }); // the fifth month is still going
+  assert.deepEqual(F(v, 4, 4), { most: 2, least: 3, at: 4, more: -200 }); assert.deepEqual(F([700, ...Array(11).fill(0)], 0), { most: 0, least: -1, at: -1, more: 0 }); assert.equal(F(v, 12).least, 4);
+  assert.deepEqual([0, 30, 84000, 99950, 770000, 700000, 994900, 995000, 1339900, 12000000].map(L.short), ['', '1', '840', '1k', '7.7k', '7k', '9.9k', '10k', '13k', '120k']);
+}
 const two = merge(one.s, file); assert.deepEqual([two.added, two.s.cats.length], [0, 9]);
 assert.equal(merge(fx, JSON.stringify(fx)), null); assert.equal(merge(fx, '{'), null);
 // cash goes down with later purchases only

@@ -18,7 +18,7 @@ SIZES = [('iphone-se1', 320, 568, 20, 0, 0, 0), ('iphone-se', 375, 667, 20, 0, 0
 MORE = """([t,r,b,l])=>{const o=[],V=innerWidth,H=innerHeight;
  for(const e of document.querySelectorAll('#app .ic svg,#app h1:not(.sr),#app .big')){const q=document.createRange();q.selectNodeContents(e);const x=e.matches('svg')?e.getBoundingClientRect():q.getBoundingClientRect();if(!x.width)continue;if(x.top<t||x.left<l||x.right>V-r)o.push('under the edge '+(e.className.baseVal??(e.className||e.tagName))+e.textContent.slice(0,16))}
  const m=document.querySelector('.map');if(m){const a=m.getBoundingClientRect();if(a.height<120)o.push('map only '+Math.round(a.height));for(const x of m.querySelectorAll('.tile')){const c=x.getBoundingClientRect();if(c.right>a.right+1||c.bottom>a.bottom+1)o.push('block outside the map')}}
- const kids=[...document.querySelectorAll('.top>*,.sumline>*,.also,.nav,.bars,.strip,.legend,.map,.ledger')].filter(e=>e.textContent.trim()||e.matches('button,.map,.strip')).map(e=>[e.className||e.tagName,e.getBoundingClientRect()]);
+ const kids=[...document.querySelectorAll('.top>*,.sumline>*,.also,.nav,.bars,.strip,.facts,.legend,.map,.ledger')].filter(e=>e.textContent.trim()||e.matches('button,.map,.strip')).map(e=>[e.className||e.tagName,e.getBoundingClientRect()]);
  for(let i=0;i<kids.length;i++)for(let j=i+1;j<kids.length;j++){const a=kids[i][1],c=kids[j][1];if(Math.min(a.right,c.right)-Math.max(a.left,c.left)>2&&Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top)>2)o.push(kids[i][0]+' over '+kids[j][0])}
  return o}"""
 async def main():

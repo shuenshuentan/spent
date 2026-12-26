@@ -47,6 +47,14 @@ export const weeks = (s, m, cat) => {
   return names.map(([a, b]) => ({ name: a + ' to ' + b, c: sum(it.filter((i) => { const d = +i.d.slice(8); return d >= a && d <= b; })) }));
 };
 export const yearBars = (s, y, cat) => MONTHS.map((_, i) => sum(inMonth(s, y + '-' + pad(i + 1), cat)));
+// An amount short enough to sit on a bar: 840, 7.7k, 13k.
+export const short = (c) => { const n = Math.round(c / 100); return n < 1000 ? (c ? String(Math.max(1, n)) : '') : n < 9950 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : Math.round(n / 1000) + 'k'; };
+// What stands out in a year of months. done is how many are finished: one that's still going can be the most, but never the least,
+// and isn't compared unless it's picked. Months without anything don't count as the least.
+export const yearFacts = (v, done, sel = -1) => {
+  const some = v.map((c, i) => i).filter((i) => v[i] > 0), over = some.filter((i) => i < done), most = some.reduce((a, i) => a < 0 || v[i] > v[a] ? i : a, -1), least = over.reduce((a, i) => a < 0 || v[i] < v[a] ? i : a, -1);
+  const at = sel > 0 ? sel : done - 1; return { most, least: least === most ? -1 : least, at: at > 0 && (v[at] || v[at - 1]) ? at : -1, more: at > 0 ? v[at] - v[at - 1] : 0 };
+};
 // Months to share the year's total between: from the first month with anything in it, to now or December.
 export const monthsCounted = (s, y, now) => {
   const ms = s.items.map((i) => monthOf(i.d)).filter((m) => m.slice(0, 4) === String(y)).sort();
