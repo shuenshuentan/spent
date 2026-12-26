@@ -43,17 +43,14 @@ h1:focus{outline:none}
 .tile strong{display:block;font-weight:600;letter-spacing:-.03em;line-height:1.12;white-space:nowrap}
 .mini{display:flex;align-items:flex-end;gap:5px}
 .mini i{flex:1;background:currentColor;opacity:.2;border-radius:2px;min-height:3px}
-/* the list: a calm page with big dates, and each day's purchases as one solid bar of their colours down the side */
-.day{padding:0 20px 26px}.day h2{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:4px 0 8px;font-size:26px;line-height:32px;font-weight:600;letter-spacing:-.02em}.day h2 span{white-space:nowrap}.day h2 small{font-size:17px;font-weight:500;letter-spacing:0;color:var(--dim);margin-left:9px}.day h2 span+span{font-size:18px;font-weight:500;letter-spacing:0;color:var(--dim)}
+.ledger h2{display:flex;justify-content:space-between;padding:20px 20px 8px;font-size:18px;line-height:24px}.ledger h2:first-child{padding-top:6px}
 .pickline{display:flex;align-items:center;justify-content:space-between;min-height:44px}.pickline button{min-height:44px;padding-left:20px}
 .pickline{position:sticky;top:0;background:var(--c);z-index:1}
 .tick{width:28px;height:28px;flex:none;border:3px solid currentColor;border-radius:4px;fill:none;stroke:none;stroke-width:4}
 [aria-pressed=true]>.tick{background:var(--i);stroke:var(--c)}
 .nav.picks{grid-template-columns:1fr 2fr}.picks .add{line-height:1.15}.picks small{display:block;font-size:.8em;font-weight:500}.picks .add:disabled{background:var(--soft);color:var(--dim);cursor:default}
-.buy{position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:54px;padding:7px 0 7px 28px;text-align:left;font-size:20px;line-height:1.2}
-.buy::before{content:"";position:absolute;left:0;top:0;bottom:0;width:14px;background:var(--c)}.day h2+.buy::before{border-top-left-radius:4px;border-top-right-radius:4px}.buy:last-child::before{border-bottom-left-radius:4px;border-bottom-right-radius:4px}
-.buy[aria-pressed]{padding-right:12px}.buy[aria-pressed=true]{background:var(--c);color:var(--i)}.buy[aria-pressed=true] small{color:inherit}
-.buy:active{opacity:.75}.buy span{min-width:0;overflow-wrap:anywhere}.buy small{display:block;font-size:16px;color:var(--dim)}.buy b{font-weight:600;flex:none;margin-left:auto}
+.buy{display:flex;align-items:center;justify-content:space-between;gap:14px;width:calc(100% - 6px);margin:0 3px 3px;min-height:58px;padding:8px 17px;border-radius:4px;background:var(--c);color:var(--i);text-align:left;font-size:20px;line-height:1.2}
+.buy:active{opacity:.75}.buy span{min-width:0;overflow-wrap:anywhere}.buy small{display:block;font-size:16px}.buy b{font-weight:600;flex:none;margin-left:auto}
 /* a sideways swipe changes the month, and the page slides under the total and the tabs */
 .mon,.mon *{touch-action:pan-y pinch-zoom}.mon .head,.mon .nav{position:relative;z-index:1;background:var(--bg)}
 .beside{position:absolute!important;grid-area:auto!important;margin:0!important;pointer-events:none}.beside,.moving{will-change:transform}
@@ -121,11 +118,12 @@ h1:focus{outline:none}
 .legend button{display:grid;grid-template-columns:var(--name) minmax(0,1fr) 3.9em;align-items:center;gap:12px;width:100%;min-height:32px;text-align:left}
 .legend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.legend b{font-weight:600;text-align:right}
 .legend i{display:block;height:20px;min-width:4px;background:var(--c);border-radius:3px}.legend i[style="width:0.0%"]{visibility:hidden}
-.strip{--h:122px;flex:none;display:flex;margin:14px 20px 16px;height:var(--h)}
-.strip button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;background:var(--c);color:var(--i)}
-/* names run up the colours, sized so the longest one fits */
-.strip span{writing-mode:vertical-rl;transform:rotate(180deg);max-height:calc(var(--h) - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25;font-size:clamp(12px,calc((var(--h) - 18px)/(var(--n)*.56)),var(--f,16px))}
-.strip [aria-pressed=true]{box-shadow:inset 0 0 0 4px var(--i)}
+.strip{--k:4;--h:40px;--f:16px;container-type:inline-size;flex:none;display:flex;flex-wrap:wrap;margin:14px 20px 16px;border-radius:4px;overflow:hidden}
+.strip button{flex:1 0 calc(100%/var(--k));max-width:100%;height:var(--h);min-width:0;display:flex;align-items:center;justify-content:center;background:var(--c);color:var(--i)}
+/* one block of colours with the names straight across, sized so the longest one fits its column */
+.strip span{max-width:calc(100cqw/var(--k) - 8px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25;font-size:clamp(11px,calc((100cqw/var(--k) - 9px)/(var(--n)*.5)),var(--f))}
+.strip [aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--i)}
+@media (max-width:350px){.strip{--k:3}}
 
 .set h2{font-size:20px;font-weight:600;padding:26px 22px 8px}
 .set p{padding:0 22px;color:var(--dim);font-size:18px}
@@ -148,7 +146,7 @@ h1:focus{outline:none}
 #say div{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:58px;padding:8px 8px 8px 20px;border-radius:4px;background:var(--tx);color:var(--bg);pointer-events:auto;box-shadow:0 0 0 3px var(--bg)}
 #say button{min-height:48px;padding:0 14px;font-weight:600;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
 @media (max-height:700px) and (orientation:portrait){.legend{max-height:30dvh}}
-@media (max-height:620px){.sumline .big{font-size:44px}.cur .big{font-size:min(44px,calc((100vw - 165px)/(var(--n)*.53 + .9)))}.strip{--h:104px;margin:8px 20px}.row{font-size:25px}.year .head h1{font-size:20px;line-height:26px}.bars{min-height:80px;margin-top:4px}.legend{margin:4px 20px 4px;max-height:28dvh;font-size:16px}.legend button{min-height:30px}.legend i{height:16px}}
+@media (max-height:620px){.sumline .big{font-size:44px}.cur .big{font-size:min(44px,calc((100vw - 165px)/(var(--n)*.53 + .9)))}.strip{--h:34px;margin:8px 20px}.row{font-size:25px}.year .head h1{font-size:20px;line-height:26px}.bars{min-height:80px;margin-top:4px}.legend{margin:4px 20px 4px;max-height:28dvh;font-size:16px}.legend button{min-height:30px}.legend i{height:16px}}
 @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 @media (max-height:600px){.amt{min-height:54px}.keys button{height:47px}.save{height:58px;margin-top:8px}.del{min-height:48px}.keys{margin-top:4px}}
 
@@ -166,7 +164,7 @@ h1:focus{outline:none}
 .sumline .big,.cur .big{font-size:88px}
 .link{font-size:23px}.side .link:not(:only-child){min-height:38px}
 .also{font-size:25px;line-height:34px;gap:0 28px}.map{margin:0 2px}.top .ic{width:48px}
-.day{padding:0 32px 36px}.day h2{font-size:34px;line-height:42px;padding:4px 0 12px}.day h2 small{font-size:21px;margin-left:12px}.day h2 span+span{font-size:22px}.buy{font-size:24px;min-height:68px;padding:9px 0 9px 40px}.buy::before{width:20px}.buy small{font-size:19px}
+.ledger h2{font-size:22px;line-height:28px;padding:26px 32px 10px}.buy{font-size:24px;min-height:72px;padding:10px 30px}.buy small{font-size:19px}
 
 .legend{margin:16px 32px 18px;font-size:22px}.legend button{min-height:44px;gap:18px}.legend i{height:26px}
 .nav{font-size:24px}.nav button{height:calc(86px + env(safe-area-inset-bottom)*.7)}
@@ -185,7 +183,7 @@ h1:focus{outline:none}
 .save{height:80px;font-size:26px}
 .year .big{font-size:min(132px,calc(90vw/var(--n,7)*1.6))}.year .head h1{font-size:34px;line-height:42px}.year p,.year .head .under{font-size:23px}
 .bars{margin:20px 32px 0;gap:10px}.bars button{font-size:23px}
-.strip{--h:164px;--f:21px;margin:24px 32px 28px}
+.strip{--k:6;--h:64px;--f:21px;margin:24px 32px 28px}
 .two{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;column-gap:12px;padding-left:18px;padding-right:18px}
 .two .kinds{grid-column:2;grid-row:1/3}.two .kinds h2{padding-top:0}.two .line:first-child{margin-top:0}
 }
@@ -217,7 +215,7 @@ h1:focus{outline:none}
 .mon .top h1,.year .top h1{margin-top:2px;font-size:19px}.also{order:1;font-size:17px;line-height:22px;margin-top:2px;flex-direction:row;gap:0 14px}.side{margin-top:4px;flex-direction:row;gap:14px}.side .link,.side .link:not(:only-child){min-height:28px;font-size:17px}
 .year .head h1{font-size:21px;line-height:26px}.mixed .legend{margin:0 8px 4px 20px;font-size:16px}.mixed .legend button{min-height:27px;grid-template-columns:14px minmax(0,1fr) auto}.mixed .legend i{width:14px!important;height:14px;order:-1}
 .mon .nav,.year .nav{font-size:18px}.mon .nav button,.year .nav button{height:calc(50px + env(safe-area-inset-bottom)*.5);padding-bottom:calc(env(safe-area-inset-bottom)*.5)}
-.bars{margin-top:14px}.strip{--h:96px;--f:15px;margin:6px 20px 14px}
+.bars{margin-top:14px}.strip{--k:4;--h:32px;--f:15px;margin:6px 20px 14px}
 .cat .scroll{column-gap:36px}.cat .name{font-size:24px;line-height:28px}.cat .bar{min-height:0;padding-top:4px}.cat .list{padding-top:12px}.weeks{height:36dvh;margin:8px 0 0}
 .foot,.foot.slim{gap:36px;padding-left:calc(22px + env(safe-area-inset-left));padding-right:calc(22px + env(safe-area-inset-right))}
 .half .bar{padding-top:4px}.keys{margin-top:6px}.keys button{font-size:30px;min-height:0}.save{height:50px;margin-top:4px}.del{min-height:44px;margin-top:0}
