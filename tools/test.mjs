@@ -49,8 +49,10 @@ const one = merge(fx, file); assert.deepEqual([one.added, one.had, one.s.items.l
   assert.deepEqual([0, 30, 84000, 99950, 770000, 700000, 994900, 995000, 1339900, 12000000].map(L.short), ['', '1', '840', '1k', '7.7k', '7k', '9.9k', '10k', '13k', '120k']);
 }
 {
-  const z = Array(12).fill(0), a = z.map((_, i) => (i + 1) * 10), b = z.map(() => 30), p = L.river([a, b]); assert.equal(p.length, 2); assert.match(p[0], /^M-300,36\.67L50,36\.67C100,36\.67 100,/); assert.ok(p.every((d) => d.endsWith('Z') && !/NaN|Infinity/.test(d))); assert.ok(p[0].includes('1150,0L1500,0L1500,')); assert.ok(!/NaN/.test(L.river([z])[0])); assert.deepEqual(L.river([]), []);
-  assert.deepEqual(L.wave(0, -1), z); assert.deepEqual(L.wave(1, -1), z.map(() => 1)); assert.deepEqual(L.wave(1, 1), z.map(() => 1)); { const w = L.wave(0.5, -1); assert.ok(w[0] > w[11]); assert.deepEqual(L.wave(0.5, 1), [...w].reverse()); } assert.deepEqual(L.river([a, b], 150), L.river([a, b])); assert.notDeepEqual(L.river([a, b], 300), L.river([a, b]));
+  const z = Array(12).fill(0), a = z.map((_, i) => (i + 1) * 10), b = z.map(() => 30), p = L.river([a, b]); assert.equal(p.length, 2); assert.match(p[0], /^M-300,36\.67L50,36\.67C100,36\.67 100,/); assert.ok(p.every((d) => d.endsWith('Z') && !/NaN|Infinity/.test(d))); assert.ok(p[0].includes('1150,0L1500,0L1500,')); assert.deepEqual(L.river([z]), ['']); assert.deepEqual(L.river([]), []);
+  // two years in one river: each as tall as its own biggest month, the first one to the left of 0, joined from December to January
+  const both = L.river([[...a, ...b], [...b, ...a]], 12); assert.ok(both[0].startsWith('M-1500,') && both[0].includes('C0,') && both[0].includes('1500,') && !/NaN/.test(both.join())); assert.ok(L.river([[...a.map((c) => c * 9), ...b], [...b.map((c) => c * 9), ...a]], 12).join() === both.join());
+  const gap = L.river([z.map((_, i) => i === 3 || i === 8 ? 10 : 0), b])[0]; assert.equal(gap.split('M').length - 1, 2); assert.ok(gap.startsWith('M250,')); // only drawn where there is something
   const all = [0, 10, 20, 30, 5, ...Array(7).fill(0)], v = [0, 6, 0, 3, 5, ...Array(7).fill(0)]; assert.equal(L.usual(v, all, 4), 3); assert.equal(L.usual(v, all, 2), null); assert.equal(L.usual(z, z, 12), null);
 }
 const two = merge(one.s, file); assert.deepEqual([two.added, two.s.cats.length], [0, 9]);
