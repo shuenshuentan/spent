@@ -50,6 +50,7 @@ const one = merge(fx, file); assert.deepEqual([one.added, one.had, one.s.items.l
 }
 {
   const z = Array(12).fill(0), a = z.map((_, i) => (i + 1) * 10), b = z.map(() => 30), p = L.river([a, b]); assert.equal(p.length, 2); assert.match(p[0], /^M-300,36\.67L50,36\.67C100,36\.67 100,/); assert.ok(p.every((d) => d.endsWith('Z') && !/NaN|Infinity/.test(d))); assert.ok(p[0].includes('1150,0L1500,0L1500,')); assert.ok(!/NaN/.test(L.river([z])[0])); assert.deepEqual(L.river([]), []);
+  assert.deepEqual(L.wave(0, -1), z); assert.deepEqual(L.wave(1, -1), z.map(() => 1)); assert.deepEqual(L.wave(1, 1), z.map(() => 1)); { const w = L.wave(0.5, -1); assert.ok(w[0] > w[11]); assert.deepEqual(L.wave(0.5, 1), [...w].reverse()); } assert.deepEqual(L.river([a, b], 150), L.river([a, b])); assert.notDeepEqual(L.river([a, b], 300), L.river([a, b]));
   const all = [0, 10, 20, 30, 5, ...Array(7).fill(0)], v = [0, 6, 0, 3, 5, ...Array(7).fill(0)]; assert.equal(L.usual(v, all, 4), 3); assert.equal(L.usual(v, all, 2), null); assert.equal(L.usual(z, z, 12), null);
 }
 const two = merge(one.s, file); assert.deepEqual([two.added, two.s.cats.length], [0, 9]);

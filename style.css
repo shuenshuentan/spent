@@ -52,7 +52,7 @@ h1:focus{outline:none}
 .buy{display:flex;align-items:center;justify-content:space-between;gap:14px;width:calc(100% - 6px);margin:0 3px 3px;min-height:58px;padding:8px 17px;border-radius:4px;background:var(--c);color:var(--i);text-align:left;font-size:20px;line-height:1.2}
 .buy:active{opacity:.75}.buy span{min-width:0;overflow-wrap:anywhere}.buy small{display:block;font-size:16px}.buy b{font-weight:600;flex:none;margin-left:auto}
 /* a sideways swipe changes the month, and the page slides under the total and the tabs */
-.mon,.mon *{touch-action:pan-y pinch-zoom}.mon .head,.mon .nav{position:relative;z-index:1;background:var(--bg)}
+.mon,.mon *,.year,.year *{touch-action:pan-y pinch-zoom}.mon .head,.mon .nav{position:relative;z-index:1;background:var(--bg)}
 .beside{position:absolute!important;grid-area:auto!important;margin:0!important;pointer-events:none}.beside,.moving{will-change:transform}
 .sumline.cash{min-height:60px}.sumline.three{min-height:90px}
 .empty{flex:1;padding:0 20px 24px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px}
@@ -120,8 +120,8 @@ h1:focus{outline:none}
 /* the year as a river. Tapping a month marks its letter and lifts its slice of the river by --up, with a thin gap on each side,
    and the list compares. The rest never changes. --l is the height of the letters and amounts */
 .bars.river{position:relative;gap:0;margin-left:0;margin-right:0}.river{--l:52px;--up:9px;min-height:170px}.river svg{position:absolute;left:0;top:0;width:100%;height:calc(100% - var(--l));overflow:visible}.river path{fill:var(--c);stroke:var(--c);stroke-width:.6px;vector-effect:non-scaling-stroke}
-.river button{position:relative;align-items:center}.cut{position:absolute;left:0;top:0;width:100%;height:calc(100% - var(--l));pointer-events:none}.cut i{position:absolute;top:-1px;bottom:-1px;left:calc(var(--a) - 1.5px);right:calc(var(--z) - 1.5px);background:var(--bg)}
-.river .up{height:100%;clip-path:inset(-20px calc(var(--z) + 1.5px) -20px calc(var(--a) + 1.5px));transform:translateY(calc(var(--up)*-1));animation:lift .35s cubic-bezier(.2,.7,.2,1)}@keyframes lift{from{transform:none}}
+.river button{position:relative;align-items:center}.cut{position:absolute;left:0;top:0;width:100%;height:calc(100% - var(--l));pointer-events:none}.cut i{position:absolute;top:-1px;bottom:-1px;left:calc(var(--a) - 1.5px*var(--on,1));right:calc(var(--z) - 1.5px*var(--on,1));background:var(--bg)}
+.river .up{height:100%;clip-path:inset(-20px calc(var(--z) + 1.5px*var(--on,1)) -20px calc(var(--a) + 1.5px*var(--on,1)));transform:translateY(calc(var(--up)*-1*var(--on,1)));animation:lift .35s cubic-bezier(.2,.7,.2,1)}@keyframes lift{from{transform:none}}
 .river span{display:block;position:relative;min-width:min(30px,100%);padding:3px 0;border-radius:4px;line-height:20px;text-align:center}.river b{display:block;font-size:min(12.5px,3.1vw);line-height:17px}.river [aria-pressed=true] span{background:var(--tx);color:var(--bg)}
 .legend{flex:0 1 auto;min-height:96px;display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;align-content:start;column-gap:12px;margin:8px 20px 6px;max-height:39dvh;overflow-y:auto;overscroll-behavior:contain;font-size:17px}
 .legend p{grid-column:1/-1;font-size:1em}.legend button,.legend div{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-height:28px;text-align:left}

@@ -57,12 +57,15 @@ export const yearFacts = (v, done, sel = -1) => {
 };
 // The year as a river: one band for each list of twelve amounts, first on top, widest where the most was spent. Gives a path for each
 // in a space of 1200 by 100, with a month in the middle of every 100, so it can be stretched to any size. The ends run on level past
-// both sides, so the river reaches the edge of the screen however wide the space beside the months is.
-export const river = (rows) => {
-  const all = MONTHS.map((_, i) => sum(rows.map((v) => ({ c: v[i] })))), k = 100 / Math.max(1, ...all); let edge = all.map((t) => (100 - t * k) / 2);
+// both sides, so the river reaches the edge of the screen however wide the space beside the months is. most is what fills the height.
+export const river = (rows, most = 0) => {
+  const all = MONTHS.map((_, i) => sum(rows.map((v) => ({ c: v[i] })))), k = 100 / (most || Math.max(1, ...all)); let edge = all.map((t) => (100 - t * k) / 2);
   const n = (x) => +x.toFixed(2), line = (e, back) => { const p = e.map((y, i) => [i * 100 + 50, n(y)]), out = [[-300, p[0][1]], [1500, p[11][1]]]; if (back) { p.reverse(); out.reverse(); } return `${out[0]}L${p[0]}` + p.slice(1).map(([x, y], i) => { const [a, b] = p[i], m = (a + x) / 2; return `C${m},${b} ${m},${y} ${x},${y}`; }).join('') + `L${out[1]}`; };
   return rows.map((v) => { const next = edge.map((y, i) => y + v[i] * k), d = `M${line(edge)}L${line(next, true)}Z`; edge = next; return d; });
 };
+// How far each month has got when one year turns into another, at p from 0 to 1. The change runs across the river the way the finger goes
+// (by is -1 for the year before, which comes in from the left), and every month starts and stops gently.
+export const wave = (p, by) => MONTHS.map((_, i) => { const q = Math.max(0, Math.min(1, p * 1.6 - 0.6 * (by < 0 ? i : 11 - i) / 11)); return q * q * (3 - 2 * q); });
 // What one list comes to in a usual month: its average over the finished months, starting with the first that has anything at all in it.
 // Null until two months are finished, because one month has nothing to be usual next to.
 export const usual = (v, all, done) => { const from = all.findIndex((c) => c > 0); return from < 0 || done - from < 2 ? null : sum(v.slice(from, done).map((c) => ({ c }))) / (done - from); };
