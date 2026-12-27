@@ -55,17 +55,23 @@ export const yearFacts = (v, done, sel = -1) => {
   const some = v.map((c, i) => i).filter((i) => v[i] > 0), over = some.filter((i) => i < done), most = some.reduce((a, i) => a < 0 || v[i] > v[a] ? i : a, -1), least = over.reduce((a, i) => a < 0 || v[i] < v[a] ? i : a, -1);
   const at = sel > 0 ? sel : done - 1; return { most, least: least === most ? -1 : least, at: at > 0 && (v[at] || v[at - 1]) ? at : -1, more: at > 0 ? v[at] - v[at - 1] : 0 };
 };
-// The year as a river: one band for each list of twelve amounts, first on top, widest where the most was spent. Gives a path for each
-// in a space of 1200 by 100, with a month in the middle of every 100, so it can be stretched to any size. The ends run on level past
-// both sides, so the river reaches the edge of the screen however wide the space beside the months is. most is what fills the height.
-export const river = (rows, most = 0) => {
-  const all = MONTHS.map((_, i) => sum(rows.map((v) => ({ c: v[i] })))), k = 100 / (most || Math.max(1, ...all)); let edge = all.map((t) => (100 - t * k) / 2);
-  const n = (x) => +x.toFixed(2), line = (e, back) => { const p = e.map((y, i) => [i * 100 + 50, n(y)]), out = [[-300, p[0][1]], [1500, p[11][1]]]; if (back) { p.reverse(); out.reverse(); } return `${out[0]}L${p[0]}` + p.slice(1).map(([x, y], i) => { const [a, b] = p[i], m = (a + x) / 2; return `C${m},${b} ${m},${y} ${x},${y}`; }).join('') + `L${out[1]}`; };
-  return rows.map((v) => { const next = edge.map((y, i) => y + v[i] * k), d = `M${line(edge)}L${line(next, true)}Z`; edge = next; return d; });
+// Years as one long river: a band for each list of amounts, first on top, widest where the most was spent. Each year of twelve is as tall
+// as its biggest month. Gives a path for each band in a space where a month is 100 wide and the river 100 tall, so it can be stretched to
+// any size. first is the month that starts at 0: with the year before in front it's 12, and that year lies to the left. The two ends run on
+// level, so the river reaches the edge of the screen. A band is only drawn where it has something, coming to a point on either side.
+export const river = (rows, first = 0) => {
+  const len = rows[0]?.length || 0, all = Array.from({ length: len }, (_, i) => rows.reduce((t, v) => t + v[i], 0)), k = all.map((_, i) => { const y = i - i % 12; return 100 / Math.max(1, ...all.slice(y, y + 12)); });
+  const n = (x) => +x.toFixed(2), at = (i) => (i - first) * 100 + 50; let edge = all.map((t, i) => (100 - t * k[i]) / 2);
+  const line = (e, a, b, back) => {
+    const p = e.slice(a, b + 1).map((y, i) => [at(a + i), n(y)]); if (!a) p.unshift([at(0) - 350, p[0][1]]); if (b === len - 1) p.push([at(b) + 350, p.at(-1)[1]]); if (back) p.reverse();
+    return p[0].join() + p.slice(1).map(([x, y], i) => { const [c, d] = p[i], m = (c + x) / 2; return y === d ? `L${x},${y}` : `C${m},${d} ${m},${y} ${x},${y}`; }).join('');
+  };
+  return rows.map((v) => {
+    const next = edge.map((y, i) => y + v[i] * k[i]); let d = '';
+    for (let i = 0; i < len; i++) if (v[i] > 0) { let b = i; while (b < len - 1 && v[b + 1] > 0) b++; const a = Math.max(0, i - 1), z = Math.min(len - 1, b + 1); d += `M${line(edge, a, z)}L${line(next, a, z, true)}Z`; i = b; }
+    edge = next; return d;
+  });
 };
-// How far each month has got when one year turns into another, at p from 0 to 1. The change runs across the river the way the finger goes
-// (by is -1 for the year before, which comes in from the left), and every month starts and stops gently.
-export const wave = (p, by) => MONTHS.map((_, i) => { const q = Math.max(0, Math.min(1, p * 1.6 - 0.6 * (by < 0 ? i : 11 - i) / 11)); return q * q * (3 - 2 * q); });
 // What one list comes to in a usual month: its average over the finished months, starting with the first that has anything at all in it.
 // Null until two months are finished, because one month has nothing to be usual next to.
 export const usual = (v, all, done) => { const from = all.findIndex((c) => c > 0); return from < 0 || done - from < 2 ? null : sum(v.slice(from, done).map((c) => ({ c }))) / (done - from); };

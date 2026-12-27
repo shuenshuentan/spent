@@ -1,4 +1,4 @@
-import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, yearFacts, yearBefore, short, river, wave, usual, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
+import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, yearFacts, yearBefore, short, river, usual, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
 const VERSION = 32;
@@ -125,10 +125,14 @@ const bands = (by) => { if (by.length < 10) return by; const big = by.filter((b)
 const yearBands = (y) => bands(S.cats.map((x) => { const v = yearBars(S, y, x.id); return { x, v, t: sumOf(v) }; }).filter((b) => b.t).sort((a, b) => b.t - a.t)); // biggest first
 // In the river the order is by everything ever spent, not by the year, so no colour changes places when one year turns into another.
 const inFlow = (by) => { const t = {}; for (const i of S.items) t[i.cat] = (t[i.cat] || 0) + i.c; return [...by].sort((a, b) => !a.x.id - !b.x.id || t[b.x.id] - t[a.x.id]); };
-const yearRiver = (by, v, s) => {
-  const drawn = (c) => `<svg class="${c}" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">${river(by.map((b) => b.v)).map((d, i) => `<path class="${k(by[i].x)}" d="${d}"/>`).join('')}</svg>`;
+const older = (y) => S.items.some((i) => i.d.slice(0, 4) < y), newer = (y) => y < today().slice(0, 4) || S.items.some((i) => i.d.slice(0, 4) > y);
+// The years on either side are drawn too, past the edges of the screen, so the river runs on into them and a swipe only has to move it.
+const yearRiver = (y, by, v, s) => {
+  const years = [older(y) && String(+y - 1), y, newer(y) && String(+y + 1)].filter(Boolean).map((x) => x === y ? by : yearBands(x)), key = (b) => b.x.id || 'rest';
+  const all = inFlow([...new Map(years.flat().map((b) => [key(b), b])).values()]), paths = river(all.map((b) => years.flatMap((l) => l.find((x) => key(x) === key(b))?.v || MONTHS.map(() => 0))), older(y) ? 12 : 0);
+  const drawn = (c) => `<svg class="${c}" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">${all.map((b, i) => `<path class="${k(b.x)}" d="${paths[i]}"/>`).join('')}</svg>`;
   // the month tapped is the same drawing again, cut to that month and lifted, over a gap in the page's colour. The first and last run on to the edge
-  const up = s < 0 ? '' : `<div class="cut" style="--a:${s ? `calc(${s}*100%/12)` : '-1.5px'};--z:${s < 11 ? `calc(${11 - s}*100%/12)` : '-300px'}"><i></i>${drawn('up')}</div>`;
+  const up = s < 0 ? '' : `<div class="cut" style="--a:${s ? `calc(${s}*100%/12)` : '-1.5px'};--z:${s < 11 || newer(y) ? `calc(${11 - s}*100%/12)` : '-300px'}"><i></i>${drawn('up')}</div>`;
   return `<div class="bars river" role="group" aria-label="Months">${drawn('flow')}${up}${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}"><span>${MONTHS[i][0]}<b>${short(x) || '0'}</b></span></button>`).join('')}</div>`;
 };
 const yearList = (by, v, s, done, gap) => {
@@ -176,16 +180,15 @@ ${t ? `<div class="weeks">${ws.map((x) => `<div><b>${x.c ? whole(x.c) : ''}</b><
   },
   year() {
     const y = view.y || today().slice(0, 4), c = view.cat && S.cats.find((x) => x.id === view.cat), v = yearBars(S, y, c?.id), all = sumOf(v), s = view.sel ?? -1;
-    const older = S.items.some((i) => i.d.slice(0, 4) < y), newer = y < today().slice(0, 4) || S.items.some((i) => i.d.slice(0, 4) > y);
     const mix = !c && mixed(), by = mix ? yearBands(y) : [];
     const m = s < 0 ? '' : y + '-' + String(s + 1).padStart(2, '0');
     const was = mix ? null : yearBefore(S, y, today(), c?.id), top = Math.max(1, ...v, ...(was ? was.v : [])), now = y === today().slice(0, 4), diff = was ? all - was.so : 0, gap = (n) => n ? `${whole(Math.abs(n))} ${n > 0 ? 'more' : 'less'}` : 'the same';
     const done = y < today().slice(0, 4) ? 12 : y > today().slice(0, 4) ? 0 : +today().slice(5, 7) - 1, f = yearFacts(v, done, s), fact = (name, n) => `<div><span>${name}</span><b>${n}</b></div>`;
     const d = was ? v.map((x, i) => i < done ? x - was.v[i] : 0) : [], up = d.indexOf(Math.max(...d)), down = d.indexOf(Math.min(...d));
     const facts = mix || !all ? '' : was ? `<div class="facts"><p class="years"><i class="was"></i>${was.y}<i></i>${y}</p>${s < 0 ? fact(now ? was.y + ' by this day' : 'All of ' + was.y, whole(was.so)) : fact(`${MONTHS[s]} ${was.y}`, whole(was.v[s]))}${d[up] > 0 ? fact(`Up the most, ${MONTHS[up]}`, gap(d[up])) : ''}${d[down] < 0 ? fact(`Down the most, ${MONTHS[down]}`, gap(d[down])) : ''}</div>` : `<div class="facts">${fact(`Most, ${MONTHS[f.most]}`, whole(v[f.most]))}${f.least < 0 ? '' : fact(`Least, ${MONTHS[f.least]}`, whole(v[f.least]))}${f.at < 0 ? '' : fact(`${MONTHS[f.at]} vs ${MONTHS[f.at - 1]}`, gap(f.more))}</div>`;
-    return `<section class="v year ${mix ? 'mixed' : ''} ${c ? 'flood ' + k(c) : ''}"><header class="head"><div class="top"><h1 tabindex="-1">${c ? esc(c.name) : 'Everything'} in ${s < 0 ? y : MONTHS[s]}</h1>${arrows('ystep', 'Year', older, newer)}${mix ? btn('yearview', 'Show plain bars', 'bars') : btn('yearview', 'Show the categories in each month', 'mix')}</div>
+    return `<section class="v year ${mix ? 'mixed' : ''} ${c ? 'flood ' + k(c) : ''}"><header class="head"><div class="top"><h1 tabindex="-1">${c ? esc(c.name) : 'Everything'} in ${s < 0 ? y : MONTHS[s]}</h1>${arrows('ystep', 'Year', older(y), newer(y))}${mix ? btn('yearview', 'Show plain bars', 'bars') : btn('yearview', 'Show the categories in each month', 'mix')}</div>
 <div class="big" style="--n:${whole(s < 0 ? all : v[s]).length}">${whole(s < 0 ? all : v[s])}</div>${s < 0 ? `<p style="min-height:44px">${was && all ? `${gap(diff)} ${diff ? 'than' : 'as'} ${now ? 'by this day ' : ''}in ${was.y}` : all ? 'About ' + whole(all / monthsCounted(S, y, today())) + ' a month' : 'Nothing yet'}</p>` : `<button type="button" class="under" style="min-height:44px" data-a="openmonth" data-m="${m}">Open ${MONTHS[s]}</button>`}</header>
-${mix ? yearRiver(inFlow(by), v, s) : `<div class="bars ${was ? 'both' : ''}" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 ? s !== i ? 'off' : '' : !was && f.most !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}${was ? `, ${exact(was.v[i])} in ${was.y}` : ''}"><b>${short(x)}</b>${was ? `<i class="was" style="height:calc((100% - 54px)*${(was.v[i] / top).toFixed(3)})"></i>` : ''}<i style="height:calc((100% - 54px)*${(x / top).toFixed(3)})"></i>${MONTHS[i][0]}</button>`).join('')}</div>`}
+${mix ? yearRiver(y, by, v, s) : `<div class="bars ${was ? 'both' : ''}" role="group" aria-label="Months">${v.map((x, i) => `<button type="button" data-a="bar" data-i="${i}" class="${s >= 0 ? s !== i ? 'off' : '' : !was && f.most !== i ? 'off' : ''}" aria-pressed="${s === i}" aria-label="${MONTHS[i]}, ${exact(x)}${was ? `, ${exact(was.v[i])} in ${was.y}` : ''}"><b>${short(x)}</b>${was ? `<i class="was" style="height:calc((100% - 54px)*${(was.v[i] / top).toFixed(3)})"></i>` : ''}<i style="height:calc((100% - 54px)*${(x / top).toFixed(3)})"></i>${MONTHS[i][0]}</button>`).join('')}</div>`}
 ${facts}${mix ? yearList(by, v, s, done, gap) : `<div class="strip" role="group" aria-label="Show one category" style="--n:${Math.max(...S.cats.map((x) => x.name.length))}">${S.cats.map((x) => `<button type="button" class="${k(x)}" data-a="only" data-id="${x.id}" aria-pressed="${view.cat === x.id}" aria-label="${esc(x.name)}"><span>${esc(x.name)}</span></button>`).join('')}</div>`}${nav('year')}</section>`;
   },
   set() {
@@ -474,39 +477,36 @@ const settle = (d, v) => {
   run[0].finished.then(() => { if (settling !== run) return; settling = null; run.forEach((a) => a.cancel()); if (!page.isConnected) return; clean(page); if (goes && page.matches('.map') && (page.offsetHeight !== d.h || page.offsetWidth !== d.pw)) drawMap(); }, () => {});
 };
 
-/* turning to another year. The river is one drawing that changes shape: it follows the finger, and letting go finishes it or takes it
-   back. The arrows play the same thing. Only the river does this; the plain bars change once the finger lets go. */
+/* moving to another year. All the years are one river, and it goes where the finger goes; letting go carries on at the finger's speed.
+   The arrows play the same thing. Only the river does this; the plain bars change once the finger lets go. */
 let turn = null;
 const thisYear = () => view.y || today().slice(0, 4);
 const yearNext = (by) => app.querySelector(`[data-a=ystep][data-by="${by}"]`);
 const startTurn = (by) => {
   const el = app.querySelector('.mixed'); if (!el || !yearNext(by)) return null;
   const from = thisYear(), y = String(+from + by), was = view, hold = document.createElement('template'); view = { ...view, y, sel: undefined }; hold.innerHTML = SCREENS.year(); view = was;
-  const a = yearBands(from), b = yearBands(y), key = (x) => x.x.id || 'rest', none = MONTHS.map(() => 0), all = inFlow([...a, ...b.filter((x) => !a.some((z) => key(z) === key(x)))]);
-  const va = yearBars(S, from), vb = yearBars(S, y), ma = Math.max(1, ...va), mb = Math.max(1, ...vb), of = (list, x, m) => (list.find((z) => key(z) === key(x))?.v || none).map((c) => c / m);
+  const va = yearBars(S, from), vb = yearBars(S, y);
   const side = (root) => { const g = root.querySelector('.big'); return { head: root.querySelector('.head').innerHTML, list: root.querySelector('.legend'), n: +g.style.getPropertyValue('--n'), h: 0 }; }, A = side(el), B = side(hold.content);
   // how tall each list is, so the space for the river changes little by little too
   A.h = A.list?.offsetHeight || 0; if (A.list && B.list) { A.list.replaceWith(B.list); B.h = B.list.offsetHeight; B.list.replaceWith(A.list); }
-  const now = { by, y, el, A, B, va, vb, rows: all.map((x) => ({ a: of(a, x, ma), b: of(b, x, mb) })), sel: was.sel ?? -1, side: A, p: 0 };
+  const r = el.querySelector('.river'), next = document.createElement('div'), now = { by, y, el, A, B, r, w: r.offsetWidth, sel: was.sel ?? -1, side: A, p: 0 };
+  next.className = 'next'; next.inert = true; next.style.left = by * 100 + '%'; next.append(...hold.content.querySelectorAll('.river button')); r.append(next); // that year's months, beside these
   now.from = now.sel < 0 ? sumOf(va) : va[now.sel]; now.to = sumOf(vb);
-  now.svgs = [...el.querySelectorAll('.river svg')]; now.svgs.forEach((s) => { s.innerHTML = all.map((x) => `<path class="${k(x.x)}"/>`).join(''); }); now.months = [...el.querySelectorAll('.river button')]; now.river = el.querySelector('.river');
   return now;
 };
 const showTurn = (t, p) => {
-  t.p = p; const q = wave(p, t.by), mix = (a, b, x) => a + (b - a) * x, rows = t.rows.map((r) => r.a.map((c, i) => mix(c, r.b[i], q[i]))), d = river(rows, 1);
-  t.svgs.forEach((s) => [...s.children].forEach((path, i) => { path.setAttribute('d', d[i]); path.style.opacity = rows[i].some((c) => c > 0) ? '' : 0; }));
+  t.p = p; const mix = (a, b) => a + (b - a) * p; t.r.style.setProperty('--x', -t.by * p * t.w + 'px');
   const side = p > 0.5 ? t.B : t.A, away = Math.min(1, Math.max(0, 1.4 - Math.abs(1 - 2 * p) * 2.6)); // the words change over at halfway, while they can't be seen
   if (side !== t.side) { t.el.querySelector('.head').innerHTML = side.head; if (t.A.list && t.B.list) t.side.list.replaceWith(side.list); t.side = side; }
-  const big = t.el.querySelector('.big'); big.textContent = whole(Math.round(mix(t.from, t.to, p) / 100) * 100); big.style.setProperty('--n', mix(t.A.n, t.B.n, p));
+  const big = t.el.querySelector('.big'); big.textContent = whole(Math.round(mix(t.from, t.to) / 100) * 100); big.style.setProperty('--n', mix(t.A.n, t.B.n));
   for (const w of [t.el.querySelector('h1'), t.el.querySelector('.head').lastElementChild]) w.style.opacity = 1 - away;
-  const list = t.el.querySelector('.legend'); if (list) { list.style.opacity = t.A.list && t.B.list ? 1 - away : 1 - p; if (t.B.h) list.style.height = mix(t.A.h, t.B.h, p) + 'px'; }
-  t.months.forEach((m, i) => { m.querySelector('b').textContent = short(Math.round(mix(t.va[i], t.vb[i], q[i]))) || '0'; m.setAttribute('aria-pressed', i === t.sel && p <= 0.5); });
-  if (t.sel >= 0) { t.river.style.setProperty('--on', Math.max(0, 1 - p * 3)); t.el.querySelector('.cut').style.display = p * 3 < 1 ? '' : 'none'; } // a lifted month sinks back in first
+  const list = t.el.querySelector('.legend'); if (list) { list.style.opacity = t.A.list && t.B.list ? 1 - away : 1 - p; if (t.B.h) list.style.height = mix(t.A.h, t.B.h) + 'px'; }
+  if (t.sel >= 0) { t.r.style.setProperty('--on', Math.max(0, 1 - p * 3)); t.el.querySelector('.cut').style.display = p * 3 < 1 ? '' : 'none'; } // a lifted month sinks back in first
 };
 const toYear = (y) => { view = { v: 'year', y, n: view.n }; history.replaceState(view, ''); quiet(); };
 const endTurn = (t, goes, speed = 0) => {
   const was = view; if (goes) toYear(t.y);
-  const from = t.p, to = goes ? 1 : 0, far = Math.abs(to - from), time = still.matches || !far ? 0 : speed === 'arrow' ? 800 : Math.max(240, Math.min(700, 900 * far / (1 + speed))), t0 = performance.now();
+  const from = t.p, to = goes ? 1 : 0, far = Math.abs(to - from), time = still.matches || !far ? 0 : speed === 'arrow' ? 800 : Math.max(260, Math.min(650, 3 * far * t.w / Math.max(speed, 0.1))), t0 = performance.now();
   const ease = speed === 'arrow' ? (x) => x * x * (3 - 2 * x) : (x) => 1 - (1 - x) ** 3, run = turn = { t, was, done: () => { turn = null; if (t.el.isConnected) render(); } };
   const step = (now) => { if (turn !== run) return; if (!t.el.isConnected) { turn = null; return; } const x = time ? Math.min(1, Math.max(0, now - t0) / time) : 1; if (x === 1) return run.done(); showTurn(t, from + (to - from) * ease(x)); requestAnimationFrame(step); };
   step(t0);
@@ -518,7 +518,7 @@ const catchTurn = (d) => {
 };
 const turnYear = (by) => { turn?.done(); const t = startTurn(by); if (t) endTurn(t, true, 'arrow'); return !!t; };
 // Nothing that way: the river gives a little, then goes back.
-const lean = (el, x) => { const r = el?.querySelector('.bars'); if (r) r.style.transform = x ? `translate3d(${x}px,0,0)` : ''; };
+const lean = (el, x) => { const r = el?.querySelector('.bars'); if (r) x ? r.style.setProperty('--x', x + 'px') : r.style.removeProperty('--x'); };
 const dragYear = (d, dx) => {
   const by = dx < 0 ? 1 : -1, el = app.firstElementChild;
   if (d.turn && (d.turn.by !== by || !d.turn.el.isConnected)) { d.turn = null; render(); }
@@ -531,7 +531,7 @@ const dropYear = (d, v) => {
   const by = d.x < 0 ? 1 : -1, onward = -by * v, p = Math.abs(d.x) / d.w, goes = (d.turn || yearNext(by)) && (onward > 0.25 || (p > 0.35 && onward > -0.25));
   if (d.turn?.el.isConnected) return endTurn(d.turn, goes, Math.max(0, goes ? onward : -onward));
   if (goes) { view = { v: 'year', cat: view.cat, y: String(+thisYear() + by), n: view.n }; history.replaceState(view, ''); quiet(); render(); return; }
-  const r = app.querySelector('.bars'), at = r?.style.transform; if (at) { lean(app, 0); if (!still.matches) r.animate([{ transform: at }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+  const r = app.querySelector('.bars'), at = r?.style.getPropertyValue('--x'); if (at) { lean(app, 0); if (!still.matches) for (const x of r.children) if (!x.matches('.cut')) x.animate([{ transform: `translate3d(${at},0,0)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
 };
 app.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary) return;
@@ -544,7 +544,7 @@ app.addEventListener('pointermove', (e) => {
     if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) { drag = null; return; } if (Math.abs(dx) < 8) return;
     if (view.v === 'year') {
       app.setPointerCapture(e.pointerId); // what the finger is on is redrawn on the way
-      Object.assign(drag, { on: true, year: true, w: Math.min(app.clientWidth * 0.75, 560) }); drag.x0 = e.clientX - (turn ? catchTurn(drag) : 0); drag.trail.push([e.timeStamp, e.clientX]); return;
+      Object.assign(drag, { on: true, year: true, w: app.querySelector('.bars').offsetWidth }); drag.x0 = e.clientX - (turn ? catchTurn(drag) : 0); drag.trail.push([e.timeStamp, e.clientX]); return;
     }
     const { page, x } = grab(); Object.assign(drag, { on: true, page, from: x, x0: e.clientX, w: page.offsetWidth + GAP, pw: page.offsetWidth, h: page.offsetHeight }); // counting from here, so nothing jumps
   }
