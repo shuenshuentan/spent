@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, yearFacts, yearBefore, short, river, usual, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 30;
+const VERSION = 31;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -131,7 +131,7 @@ const yearRiver = (by, v, s) => {
 const yearList = (by, v, s, done, gap) => {
   const all = sumOf(v), next = s >= 0 && usual(v, v, done) !== null, share = (b) => { const c = s < 0 ? b.t : b.v[s], of = s < 0 ? all : v[s], p = of ? c / of * 100 : 0; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
   const rows = s < 0 ? by : [...by].sort((a, b) => b.v[s] - a.v[s]);
-  return by.length ? `<div class="legend" role="group" aria-label="Show one category"><p>${s < 0 ? 'Share of the year' : next ? 'Next to a usual month' : 'Share of the month'}</p>${rows.map((b) => {
+  return by.length ? `<div class="legend" role="group" aria-label="Show one category" style="--half:${Math.ceil(rows.length / 2)}"><p>${s < 0 ? 'Share of the year' : next ? 'Next to a usual month' : 'Share of the month'}</p>${rows.map((b) => {
     const c = s < 0 ? b.t : b.v[s], side = next ? gap(Math.round((c - usual(b.v, v, done)) / 100) * 100) : esc(share(b)), row = `<i class="${k(b.x)}"></i><span>${esc(b.x.name)}</span><b>${whole(c)}</b><em>${side}</em>`;
     return b.x.id ? `<button type="button" data-a="only" data-id="${b.x.id}" aria-label="${esc(b.x.name)}, ${whole(c)}, ${side}">${row}</button>` : `<div>${row}</div>`;
   }).join('')}</div>` : '';
