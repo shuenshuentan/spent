@@ -24,4 +24,4 @@
 - A colour another category uses isn't offered when adding or changing a category.
 - Any new colour needs an ink that reads on it at 4.5 to 1 in both light and dark.
 - Bump `VERSION` in both `sw.js` and `app.js` on every change, and run `node tools/test.mjs` `python3 tools/smoke.py` `python3 tools/sizes.py` (real iPhone and iPad sizes) and `python3 tools/sync.py` before shipping.
-- The logo is four blocks with no gaps, and a small pink $ with slightly soft corners in the blue one. `tools/icon.py` draws it. The owner tried a $ across all four blocks and found it too busy.
+- The logo is the river from Year on white, edge to edge, with a white $ in the middle where the blue swells to hold it. `tools/icon.py` draws it. The owner picked it over four blocks, a river filling the icon, blocks with wavy edges, an S-shaped river, and a bigger $.
