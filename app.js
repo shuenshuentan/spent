@@ -1,7 +1,7 @@
 import { KEY, MONTHS, COLOURS, MAX_CATS, fresh, read, dayKey, monthOf, addMonths, exact, whole, cents, press, sum, inMonth, byCat, weeks, yearBars, yearFacts, yearBefore, short, river, usual, monthsCounted, blocks, HOME, MONEY, rateFor, rateText, plain, merge, sortInto, cashNow, addTaps } from './logic.js';
 import * as sync from './sync.js';
 
-const VERSION = 34;
+const VERSION = 35;
 const app = document.getElementById('app'), sayBox = document.getElementById('say');
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -214,7 +214,8 @@ ${Object.keys(MONEY).map((x) => `<button type="button" class="line money" data-a
   },
   pay() {
     const on = sync.inbox.code(), lost = missedTaps(), copy = (what) => `<button type="button" class="under copy" data-a="copypay" data-k="${what}">Copy</button>`;
-    return `<section class="v slim"><header class="ask"><h1 tabindex="-1">Apple Pay</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">${on ? `<p class="state paystate">${payText()}</p>
+    const have = `<h2>Already made the shortcut?</h2><p>Paste the code that’s in it, and anything it sent before comes in too.</p><div class="act"><input class="note" data-f="paycode" value="${esc(payCode)}" placeholder="Code" aria-label="The shortcut’s code" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><button type="button" class="save dark" data-a="payuse" ${working ? 'disabled' : ''}>Use it</button></div>`;
+    return `<section class="v slim"><header class="ask"><h1 tabindex="-1">Apple Pay</h1>${btn('back', 'Close', 'shut')}</header><div class="scroll set">${on ? `<p class="state paystate">${payText()}</p><p class="heard">${heardText()}</p>
 ${lost.length ? `<h2>Came without an amount</h2>${lost.map((x) => `<div class="line lost"><span>${esc(x.n || 'No shop')}<small>${dayName(x.d)}</small></span><button type="button" class="under" data-a="fillin" data-id="${x.id}">Fill in</button><button type="button" class="under" data-a="unmiss" data-id="${x.id}">Remove</button></div>`).join('')}` : ''}
 <h2>Make the shortcut</h2><ol class="steps">
 <li>Open <b>Shortcuts</b>, tap <b>+</b>, then <b>Edit</b>. Tap <b>Automation</b>, search for <b>Wallet</b> and add it. It should say “When Any Card is tapped”.</li>
@@ -227,10 +228,12 @@ ${lost.length ? `<h2>Came without an amount</h2>${lost.map((x) => `<div class="l
 <li>Tap <b>ⓘ</b>, then <b>Privacy</b>, and turn on <b>Allow Running When Locked</b> if it’s there.</li>
 <li>Press play once and choose <b>Always Allow</b>. A purchase without an amount then turns up on this page, which means it works. Remove it.</li></ol>
 <p>Keep the code private: anyone with it could add purchases here. Next time you tap to pay, open Spent and it should be there. Online payments don’t set this off.</p>
+${have}
 <button type="button" class="line" data-a="payoff"><span class="under">${sure ? 'Tap again to turn it off' : 'Turn this off'}</span></button>` : `<p>When you tap to pay with your iPhone, a shortcut can send the shop and amount here. Spent adds it when you open it, in the category that shop had last time, or in “?” if it’s new.</p>
 <p style="margin-top:14px">Until then the shop and amount wait in your own database, where they aren’t scrambled like your synced copy. They’re deleted once Spent has them.</p>
 <p style="margin-top:14px">Do this on your iPhone. With sync on, your iPad gets the purchases too.</p>
-<div class="act"><button type="button" class="save dark" data-a="payon" ${working ? 'disabled' : ''}>${working ? 'One moment' : 'Turn on'}</button></div>`}</div></section>`;
+<div class="act"><button type="button" class="save dark" data-a="payon" ${working ? 'disabled' : ''}>${working ? 'One moment' : 'Turn on'}</button></div>
+${have}`}</div></section>`;
   },
   sync() {
     const l = sync.link();
@@ -286,7 +289,7 @@ function render(from = null, moved = false) {
 }
 
 /* keeping devices the same */
-let syncState = '', syncAt = 0, syncing = null, syncT, working = false, typedCode = '';
+let syncState = '', syncAt = 0, syncing = null, syncT, working = false, typedCode = '', payCode = '';
 const TROUBLE = { offline: 'No connection. It will sync when you’re back online.', 'not ready': 'The sync database isn’t set up yet.', trouble: 'That didn’t work. It will try again.', old: 'Close Spent and open it again to get the new version, then it will sync.' };
 const syncText = () => TROUBLE[syncState] || (syncAt ? 'Up to date' : 'Syncing');
 const showSync = () => { const el = app.querySelector('.state'); if (el) el.textContent = syncText(); };
@@ -313,6 +316,11 @@ const connect = async (code, joining) => {
 
 /* Apple Pay purchases, waiting in the inbox until a device with its code collects them */
 let payState = '', collecting = false;
+// The last thing the shortcut sent, just as it came, so a tap that's dropped quietly can still be seen here.
+const heardText = () => {
+  let h; try { h = JSON.parse(get('spent-heard')); } catch { /* shown as nothing */ } const at = new Date(h?.at || NaN); if (isNaN(at)) return 'The shortcut hasn’t sent anything yet.';
+  return `Last from the shortcut: ${dayName(dayKey(at))} at ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}, ${esc(h.n || 'no shop')}, ${esc(h.a || 'no amount')}.`;
+};
 const missedTaps = () => { try { const l = JSON.parse(get('spent-missed') || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
 const payText = () => ({ done: 'On. Nothing is waiting to be added.', offline: 'On. No connection right now.', 'not ready': 'The inbox isn’t set up in Supabase yet.' })[payState] || (payState ? 'On, but the inbox didn’t answer. It will try again.' : 'On.');
 const collect = async () => {
@@ -320,6 +328,7 @@ const collect = async () => {
   try {
     const rows = await sync.inbox.waiting();
     if (rows.length) {
+      const last = rows[rows.length - 1]; put('spent-heard', JSON.stringify({ at: last.at, n: String(last.shop || '').trim().slice(0, 60), a: String(last.amount || '').trim().slice(0, 40) }));
       const was = JSON.stringify(S), { s, added, missed } = addTaps(S, rows), before = JSON.stringify(s), ok = read(before);
       // The very first tap without an amount always shows, because it proves the shortcut works. After that, zeros and Octopus are dropped, and nameless ones are listed (just the latest) without a message.
       const first = get('spent-missed') === null, list = first ? missed : missed.filter((x) => !x.nil), tell = first ? list.length : list.some((x) => x.n);
@@ -331,7 +340,7 @@ const collect = async () => {
       await sync.inbox.done(rows.map((r) => r.id));
     }
     payState = 'done';
-  } catch (e) { payState = e.message; } finally { collecting = false; const el = app.querySelector('.paystate'); if (el) el.textContent = payText(); }
+  } catch (e) { payState = e.message; } finally { collecting = false; const el = app.querySelector('.paystate'); if (el) { el.textContent = payText(); el.nextElementSibling.innerHTML = heardText(); } }
 };
 
 /* what taps do */
@@ -388,6 +397,11 @@ const DO = {
   set: () => { put('spent-seen-limit', '1'); go({ v: 'set' }); },
   pay: () => { go({ v: 'pay' }); collect(); },
   payon: async () => { working = true; render(); try { await sync.inbox.open(); payState = 'done'; quiet(); } catch (e) { say(e.message === 'offline' ? 'No connection. Try again when you’re online.' : e.message === 'not ready' ? 'The inbox isn’t set up in Supabase yet.' : 'That didn’t work. Try again.'); } finally { working = false; if (view.v === 'pay') render(); } },
+  payuse: async () => {
+    const c = sync.tidy(payCode); if (!c) { say('That code isn’t complete. It has 24 letters and numbers.'); return; } if (c === sync.link()?.code) { say('That’s your sync code. The shortcut has a different one.'); return; }
+    working = true; render(); await collect();
+    try { const old = sync.inbox.code(); await sync.inbox.use(c); if (old !== c) try { localStorage.removeItem('spent-heard'); } catch { /* fine */ } payCode = ''; quiet(); say('Using the shortcut’s code'); await collect(); } catch (e) { say(e.message === 'offline' ? 'No connection. Try again when you’re online.' : 'That didn’t work. Try again.'); } finally { working = false; if (view.v === 'pay') render(); }
+  },
   payoff: async () => { if (!sure) { sure = true; render(); return; } sure = false; await collect(); try { await sync.inbox.close(); say('Turned off. You can delete the shortcut too.'); } catch { say('That didn’t work. Try again when you’re online.'); } if (view.v === 'pay') render(); },
   copypay: async ({ k: what }) => { try { await navigator.clipboard.writeText(what === 'code' ? sync.inbox.code() : sync.inbox.address); say(what === 'code' ? 'Copied the code' : 'Copied the URL'); } catch { say('That didn’t copy. Try again.'); } },
   fillin: ({ id }) => { const x = missedTaps().find((m) => m.id === id); if (!x) return; draft = { t: '', n: x.n, d: x.d, cat: null, edit: null, f: null, on: 't', missed: id }; go({ v: 'choose' }); },
@@ -424,7 +438,7 @@ const DO = {
   }
 };
 app.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (el) DO[el.dataset.a](el.dataset, el); });
-app.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f === 'n') draft.n = e.target.value; if (f === 'name') draft.name = e.target.value; if (f === 'code') typedCode = e.target.value; });
+app.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f === 'n') draft.n = e.target.value; if (f === 'name') draft.name = e.target.value; if (f === 'code') typedCode = e.target.value; if (f === 'paycode') payCode = e.target.value; });
 app.addEventListener('change', async (e) => {
   const el = e.target, f = el.dataset.f;
   if (f === 'd') { if (el.value) { draft.d = el.value; el.previousElementSibling.textContent = dayName(draft.d); } else el.value = draft.d; }

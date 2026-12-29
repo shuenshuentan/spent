@@ -61,8 +61,13 @@ const INBOX = 'spent-inbox';
 export const inbox = {
   address: URL_ + 'spent_tap?apikey=' + PUBLIC,
   code: () => { try { return tidy(localStorage.getItem(INBOX) || ''); } catch { return ''; } },
-  open: async () => { const code = newCode(); await ask('spent_taps_open', { code }); localStorage.setItem(INBOX, code); },
+  open: async (code = newCode()) => { await ask('spent_taps_open', { code }); localStorage.setItem(INBOX, code); },
   waiting: () => ask('spent_taps_get', { code: inbox.code() }),
   done: (ids) => ask('spent_taps_done', { code: inbox.code(), ids }),
-  close: async () => { await ask('spent_taps_close', { code: inbox.code() }); localStorage.removeItem(INBOX); }
+  close: async () => { await ask('spent_taps_close', { code: inbox.code() }); localStorage.removeItem(INBOX); },
+  // Moves to the code a shortcut already has. The inbox left behind is only closed once it's empty, and then a shortcut still using it is told so.
+  use: async (code) => {
+    const old = inbox.code(); if (old === code) return; await inbox.open(code);
+    if (old) try { if (!(await ask('spent_taps_get', { code: old })).length) await ask('spent_taps_close', { code: old }); } catch { /* it can stay */ }
+  }
 };
